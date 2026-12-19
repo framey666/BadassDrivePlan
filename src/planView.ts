@@ -70,7 +70,7 @@ export function inputsHTML(inp: PlanInputs, rows: Row[]): string {
   return `
   <section class="card">
     <h2>Morning inputs</h2>
-    <form id="plan-form" class="form" onsubmit="return false">
+    <form id="plan-form" class="form">
       <label>Date <input type="date" name="date" value="${inp.date}" required></label>
       <label>Target bag <input type="number" name="target" value="${inp.target}" min="1" max="2000" inputmode="numeric"></label>
       <label>Wind from <select name="wind_dir">${opt(WIND_DIRS, inp.wind_dir)}</select></label>

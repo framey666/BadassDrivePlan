@@ -193,6 +193,9 @@ app.addEventListener('click', (e) => {
   render();
 });
 
+// Forms are handled in script; never navigate (pressing Enter in a field).
+app.addEventListener('submit', (e) => e.preventDefault());
+
 app.addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement;
   if (t.name === 'p1') { const el = document.getElementById('strength'); if (el) el.textContent = t.value ? `Strength: ${strengthHint(t.value)} (rough guide)` : ''; }

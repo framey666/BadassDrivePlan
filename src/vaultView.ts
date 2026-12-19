@@ -29,7 +29,7 @@ export function vaultHTML(v: VaultState, drives: Array<{ id: string; cover: stri
     <h2>Protect drive locations</h2>
     <p class="small">Names, grid references, pegs, pen sites and notes are encrypted on this phone with a passphrase. Counts and weather stay readable so planning works while locked.</p>
     <p class="warn-text small"><strong>No recovery.</strong> If you forget the passphrase, the location details are lost. Export a backup after setting up.</p>
-    <form id="vault-setup-form" class="form one" onsubmit="return false">
+    <form id="vault-setup-form" class="form one">
       <label>Passphrase (at least ${MIN_PASSPHRASE} characters) <input type="password" name="p1" autocomplete="new-password" minlength="${MIN_PASSPHRASE}" required></label>
       <label>Repeat passphrase <input type="password" name="p2" autocomplete="new-password" required></label>
       <p class="small muted" id="strength" aria-live="polite">Tip: four or more unrelated words is strong and easy to type.</p>
@@ -39,7 +39,7 @@ export function vaultHTML(v: VaultState, drives: Array<{ id: string; cover: stri
   if (!v.unlocked) return `${msg(v)}
   <section class="card" data-testid="vault-locked">
     <h2>Locations locked</h2>
-    <form id="vault-unlock-form" class="form one" onsubmit="return false">
+    <form id="vault-unlock-form" class="form one">
       <label>Passphrase <input type="password" name="p" autocomplete="current-password" required></label>
       <button type="button" class="primary-btn" data-act="vault-unlock" ${v.busy ? 'disabled' : ''}>${v.busy ? 'Unlocking…' : 'Unlock'}</button>
     </form>
@@ -55,7 +55,7 @@ export function vaultHTML(v: VaultState, drives: Array<{ id: string; cover: stri
     ${drives.map((d) => {
       const l = v.locations[d.id];
       return `<details class="locdrive"><summary><span>${d.id}</span> <span class="muted">${l?.name ? esc(l.name) : d.cover}</span></summary>
-        <form class="form one" data-loc="${d.id}" onsubmit="return false">
+        <form class="form one" data-loc="${d.id}">
           ${FIELDS.map(([k, label, type]) => type === 'textarea'
             ? `<label>${label} <textarea name="${k}" rows="2" maxlength="2000">${esc(l?.[k] ?? '')}</textarea></label>`
             : `<label>${label} <input type="text" name="${k}" value="${esc(l?.[k] ?? '')}" maxlength="200" autocomplete="off"></label>`).join('')}
@@ -74,7 +74,7 @@ function importHTML(): string {
   return `<section class="card">
     <h2>Restore from backup</h2>
     <p class="small warn-text">Replaces the locations on this phone.</p>
-    <form id="vault-import-form" class="form one" onsubmit="return false">
+    <form id="vault-import-form" class="form one">
       <label>Backup file <input type="file" name="file" accept="application/json,.json"></label>
       <label>Backup passphrase <input type="password" name="p" autocomplete="current-password"></label>
       <button type="button" class="primary-btn" data-act="vault-import">Restore</button>
