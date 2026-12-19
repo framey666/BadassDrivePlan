@@ -74,5 +74,11 @@ tr.primary td { color: var(--accent); font-weight: 600; }
 .fail { background: #4a3a14; color: var(--warn); border-radius: 10px; padding: 10px 12px; font-size: .85rem; margin: 0; }
 .okline { background: #2a4a2a; color: #cfe8c8; border-radius: 10px; padding: 10px 12px; font-size: .85rem; margin: 0; }
 .plain { margin: 0; padding-left: 18px; }
-.tabs button { font-size: .9rem; }
+.tabs { gap: 6px; } .tabs button { font-size: .85rem; padding: 0 2px; }
 .synth.demo { background: #24465f; color: #d9ecff; }
+.form.one { grid-template-columns: 1fr; }
+.form textarea { font: inherit; font-size: 1rem; color: var(--fg); background: #223022; border: 1px solid #3a4a3a; border-radius: 8px; padding: 8px 10px; width: 100%; resize: vertical; }
+.locdrive { border-top: 1px solid #3a4a3a; padding: 4px 0; }
+.locdrive summary { min-height: 44px; display: flex; gap: 10px; align-items: center; font-weight: 600; }
+.nav.wide { width: auto; padding: 0 14px; font-size: .95rem; }
+.primary-btn:disabled { opacity: .6; }

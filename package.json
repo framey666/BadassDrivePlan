@@ -13,11 +13,13 @@
     "evaluate": "tsx scripts/evaluate.ts",
     "recovery": "tsx scripts/recovery.ts",
     "crosscheck": "tsx scripts/export-crosscheck.ts && python3 -I scripts/crosscheck.py",
-    "mockup": "tsx scripts/mockup.ts"
+    "mockup": "tsx scripts/mockup.ts",
+    "vault-crosscheck": "tsx scripts/export-vault-sample.ts && python3 -I scripts/vault_crosscheck.py"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
+    "fake-indexeddb": "^6.2.9",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vite": "^6.4.6",

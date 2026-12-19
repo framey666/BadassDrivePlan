@@ -11,6 +11,7 @@ export interface PlanInputs {
   drives: Record<string, { available: boolean; rest: number }>;
 }
 
+const escName = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const KEY = 'dp.plan.v1'; // non-sensitive: no locations
 
 const DAY = 86_400_000;
@@ -102,7 +103,8 @@ export function readForm(form: HTMLFormElement, prev: PlanInputs): PlanInputs {
   };
 }
 
-export function planHTML(inp: PlanInputs, prefs: ShootPrefs, report: PipelineResult | null, p: Plan | null, forced = false): string {
+export function planHTML(inp: PlanInputs, prefs: ShootPrefs, report: PipelineResult | null, p: Plan | null, forced = false, names: Record<string, string> = {}): string {
+  const nm = (id: string) => (names[id] ? ` ${escName(names[id]!)}` : '');
   const day = checkDay(inp.date, prefs);
   if (day.status !== 'open') {
     return `<section class="card failcard" data-testid="plan-blocked"><h2>${fmt(inp.date)}: not a shooting day</h2><p>${day.reasons.join('; ')}</p></section>`;
@@ -124,11 +126,11 @@ export function planHTML(inp: PlanInputs, prefs: ShootPrefs, report: PipelineRes
     ${p.holdBack === 'applied' ? `<p class="okline small" data-testid="holdback-note">Holding back: lowest-flush plan that still gives at least ${Math.round(inp.holdBack * 100)}% chance of the target.</p>` : p.holdBack === 'not-possible' ? `<p class="warn-text small" data-testid="holdback-note">Hold back not possible: no plan reaches ${Math.round(inp.holdBack * 100)}%. Showing the best chance instead.</p>` : ''}
     ${p.shortOfDrives ? '<p class="warn-text small">Fewer than five drives can be shot today.</p>' : ''}
     <ol class="order" data-testid="plan-order">
-    ${p.placements.map((x, i) => `${i === 3 ? '<li class="lunch">Lunch 12:00–13:00</li>' : ''}<li><span class="num">${x.slot}</span><span class="dname">${x.drive.id} · ${x.drive.cover} · ${x.time}</span><span class="exp">${Math.round(x.pred.mu)}</span><span class="why">${x.reasons.join(', ')}</span><span class="rng">${x.range[0]}–${x.range[1]}</span></li>`).join('')}
+    ${p.placements.map((x, i) => `${i === 3 ? '<li class="lunch">Lunch 12:00–13:00</li>' : ''}<li><span class="num">${x.slot}</span><span class="dname">${x.drive.id}${nm(x.drive.id)} · ${x.drive.cover} · ${x.time}</span><span class="exp">${Math.round(x.pred.mu)}</span><span class="why">${x.reasons.join(', ')}</span><span class="rng">${x.range[0]}–${x.range[1]}</span></li>`).join('')}
     </ol>
     <p class="muted small">Birds flushed: expected, and 80% range. Bag uses the shot share seen on past days, which varies by team.</p>
   </section>
   <section class="card"><h2>Not used today</h2>
-    <ul class="plain small" data-testid="plan-excluded">${p.excluded.map((e) => `<li>${e.drive.id}: ${e.reason}</li>`).join('') || '<li>None</li>'}</ul>
+    <ul class="plain small" data-testid="plan-excluded">${p.excluded.map((e) => `<li>${e.drive.id}${nm(e.drive.id)}: ${e.reason}</li>`).join('') || '<li>None</li>'}</ul>
   </section>`;
 }

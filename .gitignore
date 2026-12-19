@@ -4,3 +4,4 @@ test-results
 playwright-report
 demo/*.png
 crosscheck/cases.json
+crosscheck/vault-sample.json
