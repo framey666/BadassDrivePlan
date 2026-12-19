@@ -16,7 +16,7 @@ for (const r of test) {
   const d = drives.find((x) => x.id === r.drive_id)!;
   const progress = (Date.parse(r.date) - Date.parse(`${r.season}-10-01`)) / 86_400_000 / 123;
   const wind = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].indexOf(r.wind_dir);
-  oracleMu.set(r, trueMean(d, { wind, strength: r.wind_strength, rain: r.rain, temp: r.temp_c, rest: r.days_since_last_shot, cumShot: cum[r.drive_id] ?? 0, released: r.released, progress, beaters: r.beaters }));
+  oracleMu.set(r, trueMean(d, { wind, strength: r.wind_strength, rain: r.rain, temp: r.temp_c, rest: r.days_since_last_shot, cumShot: cum[r.drive_id] ?? 0, released: r.released, progress, beaters: r.beaters, afternoon: r.start_time >= '12:00' }));
   cum[r.drive_id] = (cum[r.drive_id] ?? 0) + r.birds_shot;
 }
 const oracle = { name: 'Oracle (true mean, not available to app)', predict: (x: object) => ({ mu: oracleMu.get(x)!, theta: TRUTH.dispersion_theta }) };

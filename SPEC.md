@@ -29,6 +29,7 @@ There are 10 drives, 5 drives per day, and 20 legal shoot days per season (Octob
 | Cover × season | Kale and maize better early, woodland better late |
 | Beaters | Diminishing returns above about 12 |
 | Temperature | No effect (decoy) |
+| Time of day (amendment 1, 19 Dec 2026) | Kale and maize ×1.10 in the morning (drives 1–3); woodland ×1.15 in the afternoon (drives 4–5). Assumption, not established behaviour. Drive order within a day stays random. |
 | Noise | Negative binomial overdispersion |
 | Season 3 shift | Releases −10% |
 
@@ -36,7 +37,7 @@ There are 10 drives, 5 drives per day, and 20 legal shoot days per season (Octob
 | Item | Decision |
 |---|---|
 | Baselines | **Primary:** per-drive flush rate (Σ flushed ÷ Σ released over training rows) × this season's releases. **Also reported:** plain per-drive mean flush. Both use one NB dispersion fitted to their residuals for the range. (Changed after increment 4: the plain mean ignores releases, so it is a soft target.) |
-| Candidate | Ridge-penalised negative binomial GLM, log link, `log(released)` as an offset-like covariate, fitted in the browser (IRLS) |
+| Candidate | Ridge-penalised negative binomial GLM (amendment 1 adds cover × afternoon terms), log link, `log(released)` as an offset-like covariate, fitted in the browser (IRLS) |
 | Tuning | Ridge λ chosen by leave-one-season-out on seasons 1–2 only |
 | Test set | Season 3 only, never used for tuning |
 | Primary metric | Mean NB log score |
@@ -48,7 +49,7 @@ There are 10 drives, 5 drives per day, and 20 legal shoot days per season (Octob
 | Recovery check | Report the fitted effects against `truth.json`. A non-zero temperature effect is reported as a failure of the model. |
 
 ## 5. Drive order
-**Objective:** maximise P(total flush × shot ratio ≥ target bag) using Monte Carlo draws from each drive's predictive distribution. Ties are broken by lower variance.
+**Objective (amended):** choose the drives *and* assign them to morning (1–3) and afternoon (4–5) slots to maximise P(total shot ≥ target bag), using Monte Carlo draws from each drive's predictive distribution for its slot. Ties are broken by lower variance. If the model in use has no time-of-day term (the baseline), the app says order makes no measurable difference and shows the shoot's usual order.
 
 **Hard constraints (all editable):**
 - drives available that day
@@ -110,3 +111,8 @@ Vite + TypeScript PWA with a service worker and IndexedDB. Tests use Vitest (uni
 
 ## 10. Out of scope (v1)
 Forecast fetching, multi-user sync, real data import and accounts.
+
+## 11. Amendments
+| # | Date | Change | Reason |
+|---|---|---|---|
+| 1 | 19 Dec 2026 | Cover × time-of-day effect added to the synthetic truth, model and optimiser | A target-bag total does not depend on order; the user chose time of day as the factor that should set it. Effect fixed and committed before refitting. |

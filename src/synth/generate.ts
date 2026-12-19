@@ -44,6 +44,7 @@ export const TRUTH = {
   },
   beaters: { formula: '(1 - exp(-b/6)) / (1 - exp(-2))', scale: 6 },
   temperature: { effect: 0, note: 'decoy: no true effect' },
+  time_of_day: { morning_slots: [1, 2, 3], kale_maize_morning: 1.1, woodland_afternoon: 1.15, note: 'amendment 1' },
   dispersion_theta: 12, // NB size; Var = mu + mu^2/theta
   shot_ratio: { mean: 0.35, sd: 0.04, note: 'per day, team quality' },
   season3_release_factor: 0.9,
@@ -54,6 +55,7 @@ export interface DriveDef { id: string; cover: Cover; favoured: number; catchabi
 export interface Ctx {
   wind: number; strength: Strength; rain: Rain; temp: number;
   rest: number; cumShot: number; released: number; progress: number; beaters: number;
+  afternoon: boolean;
 }
 
 export const restEffect = (d: number) => 1 - TRUTH.rest.depth * Math.exp(-d / TRUTH.rest.scale_days);
@@ -68,6 +70,11 @@ export function coverEffect(cover: Cover, p: number): number {
   return a + b * p;
 }
 
+export function timeEffect(cover: Cover, afternoon: boolean): number {
+  if (afternoon) return cover === 'woodland' ? TRUTH.time_of_day.woodland_afternoon : 1;
+  return cover === 'woodland' ? 1 : TRUTH.time_of_day.kale_maize_morning;
+}
+
 /** True expected flush. Temperature is accepted and deliberately ignored. */
 export function trueMean(d: DriveDef, c: Ctx): number {
   return c.released * TRUTH.base_rate * d.catchability
@@ -76,7 +83,8 @@ export function trueMean(d: DriveDef, c: Ctx): number {
     * Math.exp(-TRUTH.depletion.k * c.cumShot / c.released)
     * TRUTH.rain[c.rain]
     * coverEffect(d.cover, c.progress)
-    * beaterEffect(c.beaters);
+    * beaterEffect(c.beaters)
+    * timeEffect(d.cover, c.afternoon);
 }
 
 export function makeDrives(r: Rng): DriveDef[] {
@@ -167,7 +175,7 @@ export function generate(seed: number = TRUTH.seed, seasons: readonly number[] =
       chosen.forEach((d, i) => {
         const rest = Math.round((t - lastShot[d.id]!) / DAY);
         const released = rel[d.id]!;
-        const mu = trueMean(d, { ...w, rest, cumShot: cumShot[d.id]!, released, progress, beaters });
+        const mu = trueMean(d, { ...w, rest, cumShot: cumShot[d.id]!, released, progress, beaters, afternoon: i >= 3 });
         const flushed = negBin(r, mu, TRUTH.dispersion_theta);
         const shot = binomial(r, flushed, shotRatio);
         rows.push({
