@@ -1,3 +1,4 @@
+import { safeStorage } from './safeStorage';
 import type { Row, WindDir, Strength, Rain, Cover } from './synth/generate';
 import { WIND_DIRS } from './model/wind';
 import type { ReportSummary } from './model/summary';
@@ -39,7 +40,7 @@ export function defaultInputs(rows: Row[], date: string): PlanInputs {
   return { date, wind_dir: 'SW', wind_strength: 'moderate', temp_c: 6, rain: 'none', beaters: 14, target: 150, holdBack: 0, drives };
 }
 
-export function loadInputs(rows: Row[], date: string, store: Pick<Storage, 'getItem'> = localStorage): PlanInputs {
+export function loadInputs(rows: Row[], date: string, store: Pick<Storage, 'getItem'> = safeStorage): PlanInputs {
   const base = defaultInputs(rows, date);
   try {
     const v = JSON.parse(store.getItem(KEY) ?? 'null') as Partial<PlanInputs> | null;
@@ -47,7 +48,7 @@ export function loadInputs(rows: Row[], date: string, store: Pick<Storage, 'getI
     return { ...base, ...v, drives: { ...base.drives, ...(v.drives ?? {}) } };
   } catch { return base; }
 }
-export const saveInputs = (p: PlanInputs, store: Pick<Storage, 'setItem'> = localStorage) => store.setItem(KEY, JSON.stringify(p));
+export const saveInputs = (p: PlanInputs, store: Pick<Storage, 'setItem'> = safeStorage) => store.setItem(KEY, JSON.stringify(p));
 
 export function shotRatio(rows: Row[]) {
   const days = new Map<string, { flushed: number; shot: number }>();

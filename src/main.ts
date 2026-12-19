@@ -1,3 +1,4 @@
+import { isEmbedded, safeStorage } from './safeStorage';
 import './style.css';
 import { detectPlatform, installHint } from './platform';
 import { requestPersistence } from './storage';
@@ -16,6 +17,7 @@ import { makeBackup, verifyBackup } from './crypto/backup';
 import { IdleLock } from './crypto/lock';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
+const embedded = isEmbedded();
 // ?today=YYYY-MM-DD lets tests and demos pin the date. Display only.
 const pinned = new URLSearchParams(location.search).get('today');
 const today = pinned && /^\d{4}-\d{2}-\d{2}$/.test(pinned) ? pinned : todayISO();
@@ -34,7 +36,30 @@ let report: ReportSummary | null = null;
 let workerError = '';
 let planId = 0;
 let timings: { report?: number; plan?: number } = {};
-const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+// Prefer a background worker; if the host forbids it, run the same code here.
+interface Channel { postMessage(m: unknown): void; onmessage: ((ev: MessageEvent) => void) | null }
+let inThread = false;
+function mainThreadChannel(): Channel {
+  inThread = true;
+  const ch: Channel = { onmessage: null, postMessage(m) {
+    setTimeout(async () => { const { handle } = await import('./workerCore'); ch.onmessage?.({ data: handle(m as never) } as MessageEvent); }, 30);
+  } };
+  return ch;
+}
+let worker: Channel;
+const pending: unknown[] = [];
+try {
+  const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  w.addEventListener('error', () => {
+    // Failed to load (e.g. blocked by a sandbox): switch to the main thread and replay.
+    const fallback = mainThreadChannel(); fallback.onmessage = worker.onmessage; worker = fallback;
+    for (const m of pending.splice(0)) worker.postMessage(m);
+  });
+  worker = { set onmessage(f) { w.onmessage = f; }, get onmessage() { return w.onmessage; }, postMessage(m) { pending.push(m); w.postMessage(m); } };
+  w.addEventListener('message', () => { pending.length = 0; });
+} catch {
+  worker = mainThreadChannel();
+}
 let reportRequested = false;
 worker.onmessage = (ev: MessageEvent) => {
   const m = ev.data as { type: string; report?: ReportSummary; plan?: Plan; id?: number; ms?: number; message?: string };
@@ -49,7 +74,7 @@ let dataSeason = Math.max(...ROWS.map((r) => r.season));
 // ---- Location vault. The key lives only in this closure variable. ----
 let vaultKey: CryptoKey | null = null;
 let db: IDBDatabase | null = null;
-const vault: VaultState = { loaded: false, meta: null, unlocked: false, locations: {}, message: '', error: '', unlockMs: null, busy: false, lastBackup: localStorage.getItem('dp.lastBackup'), today };
+const vault: VaultState = { loaded: false, meta: null, unlocked: false, locations: {}, message: '', error: '', unlockMs: null, busy: false, lastBackup: safeStorage.getItem('dp.lastBackup'), today };
 const idle = new IdleLock(5 * 60_000, () => lockVault('Locked after 5 minutes idle.'));
 const DRIVES = driveCatalogue(ROWS);
 
@@ -106,7 +131,7 @@ async function vaultAction(act: string, el: HTMLElement): Promise<void> {
       a.href = URL.createObjectURL(blob); a.download = `drive-planner-backup-${today}.json`;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      localStorage.setItem('dp.lastBackup', today); vault.lastBackup = today;
+      safeStorage.setItem('dp.lastBackup', today); vault.lastBackup = today;
       vault.message = 'Encrypted backup exported.';
     } else if (act === 'vault-import') {
       const f = formOf('vault-import-form')!; const file = (f.elements.namedItem('file') as HTMLInputElement).files?.[0];
@@ -131,13 +156,14 @@ function isStandalone(): boolean {
 }
 
 function render(): void {
-  const hint = installHint(detectPlatform(navigator.userAgent, navigator.maxTouchPoints), isStandalone());
+  const hint = embedded ? null : installHint(detectPlatform(navigator.userAgent, navigator.maxTouchPoints), isStandalone());
   app.innerHTML = `
     <header class="bar"><h1>Drive Planner</h1><span id="net" class="pill"></span></header>
     ${demoRidge ? '<p class="synth demo" data-testid="demo-banner">DEMO ONLY: forcing the ridge model, which failed its held-out test</p>' : ''}
     ${HAS_SYNTHETIC ? '<p class="synth" role="status" data-testid="synthetic-banner">SYNTHETIC DATA: generated for testing, not real shoot records</p>' : ''}
     <p class="notice" role="note">Not a safety tool. Planning aid only.</p>
     ${hint ? `<p class="warn" role="alert" data-testid="install-hint">${hint}</p>` : ''}
+    ${embedded ? '<p class="notice" data-testid="preview-note">Preview inside Claude: offline use, home-screen install and backup download are switched off here, and saved data may not persist.</p>' : ''}
     <nav class="tabs" aria-label="Sections">
       ${TABS.map((t) => `<button data-tab="${t}" aria-current="${tab === t ? 'page' : 'false'}">${t[0]!.toUpperCase() + t.slice(1)}</button>`).join('')}
     </nav>
@@ -145,7 +171,7 @@ function render(): void {
       ${tab === 'today' ? planHTML(planInputs, prefs, report, planResult, demoRidge, names()) + inputsHTML(planInputs, ROWS) : tab === 'drives' ? vaultHTML(vault, DRIVES) : tab === 'calendar' ? calendarHTML(cal, prefs, today) : tab === 'data' ? dataHTML(ROWS, dataSeason) : modelHTML(report)}
       ${workerError ? `<p class="fail" role="alert">${workerError}</p>` : ''}
       <section class="card"><h2>Device</h2><p>Storage: <span data-testid="persist">${persistText}</span></p>
-      ${timings.report !== undefined ? `<p class="muted small" data-testid="timings">Model fit ${(timings.report / 1000).toFixed(1)} s${timings.plan !== undefined ? `, last plan ${(timings.plan / 1000).toFixed(1)} s` : ''} (background).</p>` : ''}</section>
+      ${timings.report !== undefined ? `<p class="muted small" data-testid="timings">Model fit ${(timings.report / 1000).toFixed(1)} s${timings.plan !== undefined ? `, last plan ${(timings.plan / 1000).toFixed(1)} s` : ''} (${inThread ? 'on this screen: background worker not allowed here' : 'background'}).</p>` : ''}</section>
     </main>`;
   updateNet();
 }
@@ -206,7 +232,8 @@ if (tab === 'model' || tab === 'today') ensureReport();
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => idle.activity(), { passive: true });
 // Lock when the app is put away (switching apps, screen off).
 document.addEventListener('visibilitychange', () => { if (document.hidden && vaultKey) lockVault('Locked when the app was put away.'); });
-openDb().then(async (d) => { db = d; vault.meta = (await getMeta(d)) ?? null; vault.loaded = true; render(); })
+// Some sandboxed hosts never answer IndexedDB requests: give up after 3 s.
+Promise.race([openDb(), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000))]).then(async (d) => { db = d; vault.meta = (await getMeta(d)) ?? null; vault.loaded = true; render(); })
   .catch(() => { vault.loaded = true; vault.error = 'This browser cannot store encrypted data (IndexedDB unavailable).'; render(); });
 window.addEventListener('online', updateNet);
 window.addEventListener('offline', updateNet);
@@ -216,6 +243,6 @@ requestPersistence().then(({ persisted }) => {
   render();
 });
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker.register('./sw.js', { scope: './' });
+if ('serviceWorker' in navigator && import.meta.env.PROD && !embedded) {
+  navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => { /* not allowed here */ });
 }

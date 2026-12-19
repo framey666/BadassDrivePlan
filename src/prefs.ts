@@ -1,8 +1,9 @@
+import { safeStorage } from './safeStorage';
 import { DEFAULT_PREFS, type ShootPrefs } from './rules/rules';
 
 const KEY = 'dp.prefs.v1'; // non-sensitive; locations never go here
 
-export function loadPrefs(store: Pick<Storage, 'getItem'> = localStorage): ShootPrefs {
+export function loadPrefs(store: Pick<Storage, 'getItem'> = safeStorage): ShootPrefs {
   try {
     const v = JSON.parse(store.getItem(KEY) ?? 'null');
     return {
@@ -14,6 +15,6 @@ export function loadPrefs(store: Pick<Storage, 'getItem'> = localStorage): Shoot
   }
 }
 
-export function savePrefs(p: ShootPrefs, store: Pick<Storage, 'setItem'> = localStorage): void {
+export function savePrefs(p: ShootPrefs, store: Pick<Storage, 'setItem'> = safeStorage): void {
   store.setItem(KEY, JSON.stringify(p));
 }
