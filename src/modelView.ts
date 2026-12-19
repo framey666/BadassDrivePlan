@@ -13,8 +13,8 @@ export function modelHTML(r: ModelReport | null): string {
   const rows = [r.plain, r.rate, r.ridge];
   return `
   <section class="card ${r.verdict.pass ? '' : 'failcard'}" data-testid="model-status">
-    <h2>${r.verdict.pass ? 'Model in use: ridge NB model' : 'Model does not beat the baseline on the held-out season. Using baseline.'}</h2>
-    <p class="small">${r.verdict.pass ? 'It passed all three tests on the held-out season.' : 'Forecasts use the per-drive rate × released baseline, so weather and rest do not change them.'}</p>
+    <h2>${r.verdict.pass ? 'The weather model is in use' : 'The weather model isn\'t better yet, so forecasts use drive averages'}</h2>
+    <p class="small">${r.verdict.pass ? 'It passed all three tests on the held-out season.' : 'Model does not beat the baseline on the held-out season. Using baseline: each drive\'s birds per bird released, times this season\'s releases. Weather and rest do not change forecasts until a model passes.'}</p>
     <ul class="checks">${r.verdict.reasons.map((x) => `<li>${x}</li>`).join('')}</ul>
   </section>
   <section class="card">

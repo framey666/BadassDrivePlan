@@ -7,7 +7,9 @@ import { loadPrefs, savePrefs } from './prefs';
 import { HAS_SYNTHETIC, ROWS, dataHTML } from './data';
 import { modelHTML } from './modelView';
 import type { ReportSummary } from './model/summary';
-import { inputsHTML, loadInputs, planHTML, readForm, saveInputs } from './planView';
+import { inputsHTML, loadInputs, placeBars, planHTML, saveInputs, setChoice, setDrive, setNumber, type NumKey, type PlanInputs } from './planView';
+import { fmt } from './calendar';
+import { checkDay } from './rules/rules';
 import type { Plan } from './plan/optimiser';
 import { driveCatalogue } from './planView';
 import { vaultHTML, type VaultState } from './vaultView';
@@ -30,6 +32,8 @@ let tab: Tab = (TABS as string[]).includes(location.hash.slice(1)) ? (location.h
 let planInputs = loadInputs(ROWS, today);
 let planResult: Plan | null = null;
 let planPending = false;
+let planUpdating = false;
+let planTimer: ReturnType<typeof setTimeout> | null = null;
 // ?demo=ridge forces the failed ridge model, to show time-of-day ordering. Bannered, never default.
 const demoRidge = new URLSearchParams(location.search).get('demo') === 'ridge';
 let report: ReportSummary | null = null;
@@ -65,11 +69,20 @@ worker.onmessage = (ev: MessageEvent) => {
   const m = ev.data as { type: string; report?: ReportSummary; plan?: Plan; id?: number; ms?: number; message?: string };
   if (m.type === 'report') { report = m.report!; timings.report = m.ms; runPlanIfPending(); render(); }
   else if (m.type === 'plan' && m.id === planId) {
-    planResult = m.plan!; timings.plan = m.ms; render();
-    document.querySelector('[data-testid="plan-kpis"]')?.scrollIntoView({ block: 'start' });
+    planResult = m.plan!; planUpdating = false; timings.plan = m.ms; render();
   } else if (m.type === 'error') { workerError = m.message ?? 'Model error'; render(); }
 };
 let dataSeason = Math.max(...ROWS.map((r) => r.season));
+
+const TAB_LABEL: Record<Tab, string> = { today: 'Today', drives: 'Locations', calendar: 'Calendar', data: 'Records', model: 'Accuracy' };
+const ico = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const TAB_ICON: Record<Tab, string> = {
+  today: ico('<circle cx="16" cy="8" r="3"/><path d="M2 20c4-6 7-8 10-6s5 2 10-3"/>'),
+  drives: ico('<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>'),
+  calendar: ico('<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  data: ico('<path d="M5 20V11M10 20V6M15 20v-8M20 20V9M3 20h18"/>'),
+  model: ico('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/>'),
+};
 
 // ---- Location vault. The key lives only in this closure variable. ----
 let vaultKey: CryptoKey | null = null;
@@ -158,34 +171,34 @@ function isStandalone(): boolean {
 function render(): void {
   const hint = embedded ? null : installHint(detectPlatform(navigator.userAgent, navigator.maxTouchPoints), isStandalone());
   app.innerHTML = `
-    <header class="bar"><h1>Drive Planner</h1><span id="net" class="pill"></span></header>
+    <header class="top"><h1>Drive Planner</h1><span class="date">${fmt(today).slice(0, -5)}</span><span id="net" class="pill"></span></header>
     ${demoRidge ? '<p class="synth demo" data-testid="demo-banner">DEMO ONLY: forcing the ridge model, which failed its held-out test</p>' : ''}
     ${HAS_SYNTHETIC ? '<p class="synth" role="status" data-testid="synthetic-banner">SYNTHETIC DATA: generated for testing, not real shoot records</p>' : ''}
     <p class="notice" role="note">Not a safety tool. Planning aid only.</p>
     ${hint ? `<p class="warn" role="alert" data-testid="install-hint">${hint}</p>` : ''}
     ${embedded ? '<p class="notice" data-testid="preview-note">Preview inside Claude: offline use, home-screen install and backup download are switched off here, and saved data may not persist.</p>' : ''}
     <nav class="tabs" aria-label="Sections">
-      ${TABS.map((t) => `<button data-tab="${t}" aria-current="${tab === t ? 'page' : 'false'}">${t[0]!.toUpperCase() + t.slice(1)}</button>`).join('')}
+      ${TABS.map((t) => `<button data-tab="${t}" aria-current="${tab === t ? 'page' : 'false'}">${TAB_ICON[t]}<span>${TAB_LABEL[t]}</span></button>`).join('')}
     </nav>
     <main>
-      ${tab === 'today' ? planHTML(planInputs, prefs, report, planResult, demoRidge, names()) + inputsHTML(planInputs, ROWS) : tab === 'drives' ? vaultHTML(vault, DRIVES) : tab === 'calendar' ? calendarHTML(cal, prefs, today) : tab === 'data' ? dataHTML(ROWS, dataSeason) : modelHTML(report)}
+      ${tab === 'today' ? planHTML(planInputs, prefs, report, planResult, demoRidge, names(), planUpdating) + inputsHTML(planInputs, ROWS, planResult, names()) : tab === 'drives' ? vaultHTML(vault, DRIVES) : tab === 'calendar' ? calendarHTML(cal, prefs, today) : tab === 'data' ? dataHTML(ROWS, dataSeason) : modelHTML(report)}
       ${workerError ? `<p class="fail" role="alert">${workerError}</p>` : ''}
-      <section class="card"><h2>Device</h2><p>Storage: <span data-testid="persist">${persistText}</span></p>
-      ${timings.report !== undefined ? `<p class="muted small" data-testid="timings">Model fit ${(timings.report / 1000).toFixed(1)} s${timings.plan !== undefined ? `, last plan ${(timings.plan / 1000).toFixed(1)} s` : ''} (${inThread ? 'on this screen: background worker not allowed here' : 'background'}).</p>` : ''}</section>
+      <section class="card device"><details><summary>About this device</summary><p class="small">Storage: <span data-testid="persist">${persistText}</span></p>
+      ${timings.report !== undefined ? `<p class="muted small" data-testid="timings">Model fit ${(timings.report / 1000).toFixed(1)} s${timings.plan !== undefined ? `, last plan ${(timings.plan / 1000).toFixed(1)} s` : ''} (${inThread ? 'on this screen: background worker not allowed here' : 'background'}).</p>` : ''}</details></section>
     </main>`;
+  placeBars(app);
   updateNet();
 }
 
 app.addEventListener('click', (e) => {
-  const t = (e.target as HTMLElement).closest<HTMLElement>('[data-date],[data-act],[data-tab],[data-season]');
+  const t = (e.target as HTMLElement).closest<HTMLElement>('[data-date],[data-act],[data-tab],[data-season],[data-set],[data-step],[data-rest]');
   if (!t) return;
-  if (t.dataset.tab) { tab = t.dataset.tab as Tab; history.replaceState(null, '', tab === 'today' ? location.pathname + location.search : '#' + tab); }
+  if (t.dataset.set) { updateInputs(setChoice(planInputs, t.dataset.set as never, t.dataset.val ?? '')); return; }
+  if (t.dataset.step) { const k = t.dataset.step as NumKey; updateInputs(setNumber(planInputs, k, planInputs[k] + Number(t.dataset.delta))); return; }
+  if (t.dataset.rest) { updateInputs(setDrive(planInputs, t.dataset.rest, { restDelta: Number(t.dataset.delta) })); return; }
+  if (t.dataset.tab) { tab = t.dataset.tab as Tab; history.replaceState(null, '', tab === 'today' ? location.pathname + location.search : '#' + tab); window.scrollTo(0, 0); }
   if (t.dataset.season) dataSeason = Number(t.dataset.season);
   if (t.dataset.act?.startsWith('vault-')) { void vaultAction(t.dataset.act, t); return; }
-  if (t.dataset.act === 'plan') {
-    const form = document.getElementById('plan-form') as HTMLFormElement | null;
-    if (form) { planInputs = readForm(form, planInputs); saveInputs(planInputs); planResult = null; planPending = true; }
-  }
   if (tab === 'model' || tab === 'today') ensureReport();
   if (t.dataset.date) cal = { ...cal, selected: t.dataset.date };
   if (t.dataset.act === 'prev') cal = { ...cal, monthIdx: Math.max(0, cal.monthIdx - 1) };
@@ -203,6 +216,9 @@ app.addEventListener('input', (e) => {
 
 app.addEventListener('change', (e) => {
   const t = e.target as HTMLInputElement;
+  if (t.dataset.num) { updateInputs(setNumber(planInputs, t.dataset.num as NumKey, Number(t.value))); return; }
+  if (t.dataset.avail) { updateInputs(setDrive(planInputs, t.dataset.avail, { available: t.checked })); return; }
+  if (t.hasAttribute('data-date') && t.type === 'date') { updateInputs(setChoice(planInputs, 'date', t.value)); return; }
   const key = t.dataset.pref as keyof typeof prefs | undefined;
   if (!key) return;
   prefs = { ...prefs, [key]: t.checked };
@@ -223,6 +239,21 @@ function ensureReport(): void {
   if (!reportRequested) { reportRequested = true; worker.postMessage({ type: 'report' }); }
 }
 
+/** Any change re-plans after a short pause, so taps feel immediate and plans stay current. */
+function updateInputs(next: PlanInputs): void {
+  planInputs = next;
+  saveInputs(planInputs);
+  requestPlan();
+  render();
+}
+
+function requestPlan(): void {
+  if (checkDay(planInputs.date, prefs).status !== 'open') { planResult = null; planUpdating = false; return; }
+  planUpdating = !!planResult;
+  if (planTimer) clearTimeout(planTimer);
+  planTimer = setTimeout(() => { planTimer = null; planPending = true; ensureReport(); }, 350);
+}
+
 function runPlanIfPending(): void {
   if (!planPending || !report) return;
   planPending = false;
@@ -230,6 +261,7 @@ function runPlanIfPending(): void {
   worker.postMessage({ type: 'plan', id: planId, inputs: planInputs, forceRidge: demoRidge });
 }
 
+requestPlan();
 render();
 if (tab === 'model' || tab === 'today') ensureReport();
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => idle.activity(), { passive: true });
@@ -238,6 +270,12 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && vau
 // Some sandboxed hosts never answer IndexedDB requests: give up after 3 s.
 Promise.race([openDb(), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000))]).then(async (d) => { db = d; vault.meta = (await getMeta(d)) ?? null; vault.loaded = true; render(); })
   .catch(() => { vault.loaded = true; vault.error = 'This browser cannot store encrypted data (IndexedDB unavailable).'; render(); });
+window.addEventListener('hashchange', () => {
+  const h = location.hash.slice(1) as Tab;
+  tab = (TABS as string[]).includes(h) ? h : 'today';
+  if (tab === 'model' || tab === 'today') ensureReport();
+  render(); window.scrollTo(0, 0);
+});
 window.addEventListener('online', updateNet);
 window.addEventListener('offline', updateNet);
 

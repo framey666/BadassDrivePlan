@@ -48,8 +48,7 @@ test('locations are encrypted at rest, lock and unlock, backup restores', async 
 
   // Name appears on the Today plan while unlocked.
   await page.getByRole('button', { name: 'Today' }).click();
-  await page.getByRole('button', { name: 'Plan the day' }).click();
-  await expect(page.getByTestId('plan-kpis')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('bag-bar')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('body')).toContainText('D8 High Wood');
 
   // Putting the app away locks it and removes names from the page.
@@ -58,7 +57,7 @@ test('locations are encrypted at rest, lock and unlock, backup restores', async 
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); });
 
   // Export the encrypted backup while unlocked, then lock.
-  await page.getByRole('button', { name: 'Drives' }).click();
+  await page.getByRole('button', { name: 'Locations' }).click();
   await page.getByLabel('Passphrase', { exact: true }).fill(PASS);
   await page.getByRole('button', { name: 'Unlock' }).click();
   await expect(page.getByTestId('unlock-time')).toContainText('Unlocked in', { timeout: 20_000 });

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('model tab states the verdict and compares all three models', async ({ page }, info) => {
   await page.goto('/?today=2026-12-19');
-  await page.getByRole('button', { name: 'Model' }).click();
+  await page.getByRole('button', { name: 'Accuracy' }).click();
   await expect(page.getByTestId('model-status')).toContainText('does not beat the baseline', { timeout: 20_000 });
   await expect(page.getByTestId('model-status')).toContainText('95% CI of the difference includes zero');
   await expect(page.getByTestId('model-scores').locator('tbody tr')).toHaveCount(3);

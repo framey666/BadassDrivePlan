@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('synthetic banner always visible and data tables render', async ({ page }, info) => {
   await page.goto('/?today=2026-12-19');
   await expect(page.getByTestId('synthetic-banner')).toContainText('SYNTHETIC DATA');
-  await page.getByRole('button', { name: 'Data' }).click();
+  await page.getByRole('button', { name: 'Records' }).click();
   await expect(page.getByTestId('synthetic-banner')).toBeVisible();
   await expect(page.getByTestId('season-table').locator('tbody tr')).toHaveCount(3);
   await expect(page.getByTestId('drive-table').locator('tbody tr')).toHaveCount(10);

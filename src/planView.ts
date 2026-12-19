@@ -5,6 +5,7 @@ import type { ReportSummary } from './model/summary';
 import type { Model } from './model/types';
 import { fitShotRatio, plan, type Plan, type DriveInput } from './plan/optimiser';
 import { checkDay, seasonOf, type ShootPrefs } from './rules/rules';
+import type { Placement } from './plan/optimiser';
 import { fmt } from './calendar';
 
 export interface PlanInputs {
@@ -62,76 +63,186 @@ export function makePlan(rows: Row[], model: Model, inp: PlanInputs, ensemble: M
     model, shotRatio(rows), { ensemble, dayVar, target: inp.target, timeAware: !!model.timeAware, sims: 20000, seed: 7, ...(inp.holdBack > 0 ? { holdBack: { minP: inp.holdBack } } : {}) });
 }
 
-const opt = <T extends string>(vals: readonly T[], cur: T, label: (v: T) => string = (v) => v) =>
-  vals.map((v) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label(v)}</option>`).join('');
 
-export function inputsHTML(inp: PlanInputs, rows: Row[]): string {
-  const cat = driveCatalogue(rows);
-  return `
-  <section class="card">
-    <h2>Morning inputs</h2>
-    <form id="plan-form" class="form">
-      <label>Date <input type="date" name="date" value="${inp.date}" required></label>
-      <label>Target bag <input type="number" name="target" value="${inp.target}" min="1" max="2000" inputmode="numeric"></label>
-      <label>Wind from <select name="wind_dir">${opt(WIND_DIRS, inp.wind_dir)}</select></label>
-      <label>Wind <select name="wind_strength">${opt(['calm', 'moderate', 'strong'] as const, inp.wind_strength)}</select></label>
-      <label>Temp °C <input type="number" name="temp_c" value="${inp.temp_c}" min="-15" max="25" step="1" inputmode="numeric"></label>
-      <label>Rain <select name="rain">${opt(['none', 'light', 'heavy'] as const, inp.rain)}</select></label>
-      <label>Beaters <input type="number" name="beaters" value="${inp.beaters}" min="1" max="40" inputmode="numeric"></label>
-      <label>Hold back if this sure <select name="holdBack" aria-label="Hold back best drives">${[0, 0.7, 0.8, 0.9].map((v) => `<option value="${v}" ${v === inp.holdBack ? 'selected' : ''}>${v ? `${v * 100}%` : 'Off'}</option>`).join('')}</select></label>
-      <details class="drives-edit"><summary>Drives: availability and rest days</summary>
-        <div class="drive-grid">${cat.map((d) => `
-          <label class="dchk"><input type="checkbox" name="avail_${d.id}" ${inp.drives[d.id]?.available !== false ? 'checked' : ''}> ${d.id} <span class="pct">${d.cover}</span></label>
-          <label class="drest">rest <input type="number" name="rest_${d.id}" value="${inp.drives[d.id]?.rest ?? 21}" min="0" max="400" inputmode="numeric" aria-label="${d.id} days since last shot"></label>`).join('')}
-        </div>
-        <p class="muted small">Rest defaults to days since the drive was last shot this season, or since 1 Sep release. Releases use the latest season's figures.</p>
-      </details>
-      <button type="button" class="primary-btn" data-act="plan">Plan the day</button>
-    </form>
-  </section>`;
+/* ---------- Inputs: pure updates used by the controls ---------- */
+
+export type NumKey = 'temp_c' | 'beaters' | 'target';
+const LIMITS: Record<NumKey, [number, number]> = { temp_c: [-15, 25], beaters: [1, 40], target: [10, 2000] };
+const clamp = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, Math.round(v)));
+
+export function setNumber(inp: PlanInputs, key: NumKey, v: number): PlanInputs {
+  return Number.isFinite(v) ? { ...inp, [key]: clamp(v, LIMITS[key]) } : inp;
+}
+export function setChoice(inp: PlanInputs, key: 'wind_dir' | 'wind_strength' | 'rain' | 'holdBack' | 'date', val: string): PlanInputs {
+  if (key === 'holdBack') { const n = Number(val); return [0, 0.7, 0.8, 0.9].includes(n) ? { ...inp, holdBack: n } : inp; }
+  if (key === 'wind_dir') return (WIND_DIRS as readonly string[]).includes(val) ? { ...inp, wind_dir: val as WindDir } : inp;
+  if (key === 'wind_strength') return ['calm', 'moderate', 'strong'].includes(val) ? { ...inp, wind_strength: val as Strength } : inp;
+  if (key === 'rain') return ['none', 'light', 'heavy'].includes(val) ? { ...inp, rain: val as Rain } : inp;
+  return /^\d{4}-\d{2}-\d{2}$/.test(val) ? { ...inp, date: val } : inp;
+}
+export function setDrive(inp: PlanInputs, id: string, change: { available?: boolean; restDelta?: number }): PlanInputs {
+  const d = inp.drives[id] ?? { available: true, rest: 21 };
+  return { ...inp, drives: { ...inp.drives, [id]: {
+    available: change.available ?? d.available,
+    rest: change.restDelta ? clamp(d.rest + change.restDelta, [0, 400]) : d.rest,
+  } } };
 }
 
-export function readForm(form: HTMLFormElement, prev: PlanInputs): PlanInputs {
-  const f = new FormData(form);
-  const num = (k: string, d: number) => { const v = Number(f.get(k)); return Number.isFinite(v) && String(f.get(k)).trim() !== '' ? v : d; };
-  const drives: PlanInputs['drives'] = {};
-  for (const id of Object.keys(prev.drives)) drives[id] = { available: f.get(`avail_${id}`) === 'on', rest: Math.max(0, Math.round(num(`rest_${id}`, prev.drives[id]!.rest))) };
-  return {
-    date: String(f.get('date') || prev.date), target: Math.max(1, Math.round(num('target', prev.target))),
-    wind_dir: (f.get('wind_dir') as WindDir) ?? prev.wind_dir, wind_strength: (f.get('wind_strength') as Strength) ?? prev.wind_strength,
-    holdBack: [0, 0.7, 0.8, 0.9].includes(num('holdBack', prev.holdBack)) ? num('holdBack', prev.holdBack) : 0,
-    temp_c: num('temp_c', prev.temp_c), rain: (f.get('rain') as Rain) ?? prev.rain, beaters: Math.max(1, Math.round(num('beaters', prev.beaters))), drives,
-  };
+/** Next date on or after `from` that is a shooting day, within the season. */
+export function nextShootingDay(from: string, prefs: ShootPrefs): string | null {
+  for (let t = Date.parse(from + 'T00:00:00Z'), i = 0; i < 400; i++, t += DAY) {
+    const d = new Date(t).toISOString().slice(0, 10);
+    if (checkDay(d, prefs).status === 'open') return d;
+  }
+  return null;
 }
 
-export function planHTML(inp: PlanInputs, prefs: ShootPrefs, report: ReportSummary | null, p: Plan | null, forced = false, names: Record<string, string> = {}): string {
+/* ---------- Small pictures ---------- */
+
+const ICONS: Record<Cover, string> = {
+  kale: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="8" cy="13" r="5"/><circle cx="16" cy="13" r="5"/><circle cx="12" cy="8" r="5"/></g><path d="M12 22v-6" stroke="currentColor" stroke-width="2"/></svg>',
+  maize: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3c2.6 0 4 3 4 7.5S14.6 19 12 19s-4-4-4-8.5S9.4 3 12 3z"/><path fill="none" stroke="currentColor" stroke-width="1.6" d="M12 19v3M8 13c-2 1-3 3-3 6 3 0 5-1.5 7-3M16 13c2 1 3 3 3 6-3 0-5-1.5-7-3"/></svg>',
+  woodland: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 6 11h3l-4 6h6v5h2v-5h6l-4-6h3z"/></svg>',
+};
+const coverIcon = (c: Cover) => `<span class="cover-${c}">${ICONS[c]}</span>`;
+
+const LAND = `<svg class="land" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
+  <path class="h1" d="M0 70 C60 40 120 52 170 60 S280 30 400 48 V120 H0Z"/>
+  <path class="h2" d="M0 92 C70 70 140 78 210 84 S330 66 400 76 V120 H0Z"/>
+  <path class="h3" d="M0 108 C90 96 170 104 250 100 S360 94 400 98 V120 H0Z"/></svg>`;
+
+/* ---------- Today: the answer ---------- */
+
+const pctText = (p: number) => (p > 0.99 ? '>99' : p < 0.01 ? '<1' : String(Math.round(100 * p)));
+
+function bagBar(p: Plan, target: number): string {
+  const max = Math.max(p.bagRange[1], target) * 1.12 || 1;
+  const at = (v: number) => ((100 * Math.min(v, max)) / max).toFixed(2);
+  return `<div class="bagbar" data-testid="bag-bar">
+    <div class="track">
+      <div class="band" data-left="${at(p.bagRange[0])}" data-width="${(+at(p.bagRange[1]) - +at(p.bagRange[0])).toFixed(2)}"></div>
+      <div class="exp" data-left="${at(p.expectedBag)}"></div>
+      <div class="tgt" data-left="${at(target)}"><span>Target ${target}</span></div>
+    </div>
+    <div class="legend"><span>Likely bag <strong>${p.bagRange[0]}–${p.bagRange[1]}</strong></span><span>Expected <strong>${Math.round(p.expectedBag)}</strong> from about ${Math.round(p.expectedFlush)} flushed</span></div>
+  </div>`;
+}
+
+export function planHTML(inp: PlanInputs, prefs: ShootPrefs, report: ReportSummary | null, p: Plan | null, forced = false, names: Record<string, string> = {}, updating = false): string {
   const nm = (id: string) => (names[id] ? ` ${escName(names[id]!)}` : '');
   const day = checkDay(inp.date, prefs);
   if (day.status !== 'open') {
-    return `<section class="card failcard" data-testid="plan-blocked"><h2>${fmt(inp.date)}: not a shooting day</h2><p>${day.reasons.join('; ')}</p></section>`;
+    const next = nextShootingDay(inp.date, prefs);
+    return `<section class="hero" data-testid="plan-blocked">${LAND}<div class="body">
+      <p class="kicker">${fmt(inp.date)}</p>
+      <h2 class="answer">Not a shooting day</h2>
+      <p class="status">${day.reasons.map(escName).join('; ')}</p>
+      ${next ? `<button type="button" class="primary-btn" data-set="date" data-val="${next}">Plan ${fmt(next)} instead</button>` : ''}
+    </div></section>`;
   }
-  if (!report) return '<section class="card" data-testid="plan-status"><h2>Fitting models…</h2><p class="muted">Takes a few seconds on a phone.</p></section>';
-  if (!p) return '<section class="card muted" data-testid="plan-status">Set the morning inputs, then tap “Plan the day”.</section>';
-  // Simulation ignores uncertainty in the model's own estimates, so never show certainty.
-  const pct = p.pTarget > 0.99 ? '>99' : p.pTarget < 0.01 ? '<1' : String(Math.round(100 * p.pTarget));
-  return `
-  <p class="${report.verdict.pass ? 'okline' : 'fail'}" data-testid="plan-model">${forced ? 'Demo: ridge model forced. It failed the held-out test; do not rely on this order.' : report.verdict.pass ? 'Model in use: ridge NB model (passed held-out test).' : 'Model does not beat the baseline on the held-out season. Using baseline: weather and rest do not change these forecasts.'}</p>
-  <section class="card" data-testid="plan-kpis"><div class="kpis">
-    <div class="kpi"><div class="lab">Target bag</div><p class="big">${inp.target}</p></div>
-    <div class="kpi"><div class="lab">Chance of reaching it</div><p class="big" data-testid="p-target">${pct}%</p></div>
-    <div class="kpi"><div class="lab">Expected bag</div><p class="big">${Math.round(p.expectedBag)}</p><div class="lab">80%: ${p.bagRange[0]}–${p.bagRange[1]}</div></div>
-    <div class="kpi"><div class="lab">Expected flushed</div><p class="big">${Math.round(p.expectedFlush)}</p></div>
-  </div></section>
-  <section class="card"><h2>${p.orderMatters ? 'Recommended order' : 'Recommended drives'}</h2>
-    <p class="small ${p.orderMatters ? '' : 'muted'}" data-testid="order-note">${p.note}</p>
-    ${p.holdBack === 'applied' ? `<p class="okline small" data-testid="holdback-note">Holding back: lowest-flush plan that still gives at least ${Math.round(inp.holdBack * 100)}% chance of the target.</p>` : p.holdBack === 'not-possible' ? `<p class="warn-text small" data-testid="holdback-note">Hold back not possible: no plan reaches ${Math.round(inp.holdBack * 100)}%. Showing the best chance instead.</p>` : ''}
+  const status = forced
+    ? '<span class="dot"></span><span>Demo: forcing the ridge model, which failed its test. Do not rely on this order.</span>'
+    : report?.verdict.pass
+      ? '<span class="dot"></span><span>Forecast uses weather, rest and time of day.</span>'
+      : `<span class="dot"></span><span>Forecast uses each drive's average for now: weather and rest don't change it yet.</span> <button type="button" class="linkbtn" data-tab="model">Why?</button>`;
+  const hero = `<section class="hero ${updating || !p ? 'updating' : ''}" data-testid="plan-hero">${LAND}<div class="body">
+    <p class="kicker">${fmt(inp.date)} · your day</p>
+    <h2 class="answer" data-testid="plan-answer">${p ? `<b data-testid="p-target">${pctText(p.pTarget)}%</b> chance of ${inp.target} birds` : report ? 'Working out your day…' : 'Loading the forecast…'}</h2>
+    ${p ? bagBar(p, inp.target) : ''}
+    <p class="status ${report?.verdict.pass || forced ? 'pass' : ''}" data-testid="plan-model">${status}</p>
+    ${p?.holdBack === 'applied' ? `<p class="status pass" data-testid="holdback-note"><span class="dot"></span><span>Saving your best drives: this is the lightest plan that still gives at least ${Math.round(inp.holdBack * 100)}%.</span></p>` : ''}
+    ${p?.holdBack === 'not-possible' ? `<p class="status" data-testid="holdback-note"><span class="dot"></span><span>Can't save drives today: no plan reaches ${Math.round(inp.holdBack * 100)}%. Showing the best chance.</span></p>` : ''}
+  </div></section>`;
+  if (!p) return hero;
+  const maxHi = Math.max(...p.placements.map((x) => x.range[1]), 1);
+  const at = (v: number) => ((100 * v) / maxHi).toFixed(2);
+  const row = (x: Placement) => `<li>
+      <span class="time">${x.time}</span>
+      <span class="what">${coverIcon(x.drive.cover)}<span>${x.drive.id}${nm(x.drive.id)}</span><span class="num" title="Expected birds flushed">${Math.round(x.pred.mu)}</span></span>
+      <span class="meter" aria-hidden="true"><span class="r" data-left="${at(x.range[0])}" data-width="${(+at(x.range[1]) - +at(x.range[0])).toFixed(2)}"></span><span class="m" data-left="${at(x.pred.mu)}"></span></span>
+      <span class="why"><span>${x.reasons.filter((r) => !/^rested (\d+)/.test(r) || +r.split(' ')[1]! < 14).map(escName).join(' · ')}</span><span>likely ${x.range[0]}–${x.range[1]}</span></span>
+    </li>`;
+  return `${hero}
+  <section class="card">
+    <h2>${p.orderMatters ? 'Running order' : 'Drives to shoot'}</h2>
+    <p class="small muted" data-testid="order-note">${p.orderMatters ? 'Each drive is placed when it flushes best.' : 'Order makes no measurable difference with the current forecast, so they are in your usual order.'}</p>
     ${p.shortOfDrives ? '<p class="warn-text small">Fewer than five drives can be shot today.</p>' : ''}
-    <ol class="order" data-testid="plan-order">
-    ${p.placements.map((x, i) => `${i === 3 ? '<li class="lunch">Lunch 12:00–13:00</li>' : ''}<li><span class="num">${x.slot}</span><span class="dname">${x.drive.id}${nm(x.drive.id)} · ${x.drive.cover} · ${x.time}</span><span class="exp">${Math.round(x.pred.mu)}</span><span class="why">${x.reasons.join(', ')}</span><span class="rng">${x.range[0]}–${x.range[1]}</span></li>`).join('')}
+    <ol class="timeline" data-testid="plan-order">
+      ${p.placements.map((x, i) => `${i === 3 ? '<li class="lunch">Lunch 12:00–13:00</li>' : ''}${row(x)}`).join('')}
     </ol>
-    <p class="muted small">Birds flushed: expected, and 80% range. Ranges allow for count noise, uncertainty in the model's estimates, and conditions that move all drives together on a day. Bag uses the shot share seen on past days.</p>
-  </section>
-  <section class="card"><h2>Not used today</h2>
-    <ul class="plain small" data-testid="plan-excluded">${p.excluded.map((e) => `<li>${e.drive.id}${nm(e.drive.id)}: ${e.reason}</li>`).join('') || '<li>None</li>'}</ul>
+    <p class="muted small">Big number: expected birds flushed. Bar: the likely range (8 days in 10), allowing for weather and luck that move all drives together.</p>
   </section>`;
+}
+
+/* ---------- Today: conditions and drives ---------- */
+
+const seg = (key: string, cur: string, opts: Array<[string, string]>, label: string) =>
+  `<div class="seg" role="group" aria-label="${label}">${opts.map(([v, t]) => `<button type="button" data-set="${key}" data-val="${v}" aria-pressed="${v === cur}">${t}</button>`).join('')}</div>`;
+
+const stepper = (key: NumKey, v: number, label: string, step: number, unit = '') => `<div class="field">
+    <span class="lab" id="lab-${key}">${label}</span>
+    <div class="stepper">
+      <button type="button" data-step="${key}" data-delta="${-step}" aria-label="Less ${label.toLowerCase()}">−</button>
+      <input id="in-${key}" type="number" inputmode="numeric" data-num="${key}" value="${v}" aria-labelledby="lab-${key}"${unit ? ` aria-describedby="unit-${key}"` : ''}>
+      <button type="button" data-step="${key}" data-delta="${step}" aria-label="More ${label.toLowerCase()}">+</button>
+    </div>${unit ? `<span class="sr" id="unit-${key}" hidden>${unit}</span>` : ''}
+  </div>`;
+
+export function inputsHTML(inp: PlanInputs, rows: Row[], p: Plan | null = null, names: Record<string, string> = {}): string {
+  const cat = driveCatalogue(rows);
+  const C = ['NW', 'N', 'NE', 'W', '', 'E', 'SW', 'S', 'SE'];
+  const compass = `<div class="compass" role="group" aria-label="Wind from">${C.map((d) => d
+    ? `<button type="button" data-set="wind_dir" data-val="${d}" aria-pressed="${d === inp.wind_dir}" aria-label="Wind from ${d}">${d}</button>`
+    : '<span class="hub">wind<br>from</span>').join('')}</div>`;
+  const placed = new Map((p?.placements ?? []).map((x) => [x.drive.id, x]));
+  const out = new Map((p?.excluded ?? []).map((x) => [x.drive.id, x.reason]));
+  const state = (id: string) => {
+    const x = placed.get(id);
+    if (x) return `<span class="state on">Shooting at ${x.time} · about ${Math.round(x.pred.mu)} birds</span>`;
+    const r = out.get(id);
+    if (!r) return '<span class="state">&nbsp;</span>';
+    if (r.startsWith('Rested')) return `<span class="state rest">Resting: needs 7 days</span>`;
+    if (r.startsWith('Held back')) return `<span class="state held">Saved for another day</span>`;
+    if (r.startsWith('Marked')) return `<span class="state">Not available</span>`;
+    return `<span class="state">Not needed today</span>`;
+  };
+  return `
+  <section class="card" data-testid="conditions">
+    <h2>Conditions</h2>
+    <div class="grid2">
+      <label class="field"><span class="lab">Date</span><input type="date" id="in-date" data-date value="${inp.date}"></label>
+      ${stepper('target', inp.target, 'Target bag', 10)}
+    </div>
+    <div class="field gap"><span class="lab">Wind</span>
+      <div class="windrow">${compass}${seg('wind_strength', inp.wind_strength, [['calm', 'Calm'], ['moderate', 'Moderate'], ['strong', 'Strong']], 'Wind strength')}</div>
+    </div>
+    <div class="field gap"><span class="lab">Rain</span>${seg('rain', inp.rain, [['none', 'Dry'], ['light', 'Light'], ['heavy', 'Heavy']], 'Rain')}</div>
+    <div class="grid2">
+      ${stepper('temp_c', inp.temp_c, 'Temperature', 1, '°C')}
+      ${stepper('beaters', inp.beaters, 'Beaters', 1)}
+    </div>
+    <div class="field gap"><span class="lab">Save best drives when at least this sure</span>
+      ${seg('holdBack', String(inp.holdBack), [['0', 'Off'], ['0.7', '70%'], ['0.8', '80%'], ['0.9', '90%']], 'Hold back best drives')}</div>
+  </section>
+  <section class="card" data-testid="drives-today">
+    <h2>Drives today</h2>
+    <p class="small muted">Switch off any drive you can't use. Rest is days since it was last shot (from 1 Sep release if not yet shot).</p>
+    <ul class="drives">${cat.map((d) => {
+      const v = inp.drives[d.id] ?? { available: true, rest: 21 };
+      return `<li>
+        <label class="switch"><input type="checkbox" data-avail="${d.id}" ${v.available ? 'checked' : ''} aria-label="${d.id} available"><span></span></label>
+        <span class="name">${coverIcon(d.cover)}${d.id}${names[d.id] ? ` ${escName(names[d.id]!)}` : ''} <span class="pct">${d.cover}</span></span>
+        <span class="rest"><button type="button" data-rest="${d.id}" data-delta="-1" aria-label="${d.id} fewer rest days">−</button><span data-testid="rest-${d.id}" title="Days since last shot">${v.rest} d</span><button type="button" data-rest="${d.id}" data-delta="1" aria-label="${d.id} more rest days">+</button></span>
+        ${state(d.id)}
+      </li>`;
+    }).join('')}</ul>
+  </section>`;
+}
+
+/** Positions bars from data attributes (the CSP forbids inline style attributes; CSSOM is allowed). */
+export function placeBars(root: ParentNode): void {
+  root.querySelectorAll<HTMLElement>('[data-left]').forEach((el) => {
+    el.style.left = `${el.dataset.left}%`;
+    if (el.dataset.width) el.style.width = `${el.dataset.width}%`;
+  });
 }

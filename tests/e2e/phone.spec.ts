@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('tap targets are at least 44 px tall on every tab', async ({ page }) => {
   await page.goto('/?today=2027-01-09');
-  for (const tab of ['Today', 'Drives', 'Calendar', 'Data', 'Model']) {
+  for (const tab of ['Today', 'Locations', 'Calendar', 'Records', 'Accuracy']) {
     await page.getByRole('button', { name: tab, exact: true }).click();
     await page.waitForTimeout(200);
     const small = await page.evaluate(() => [...document.querySelectorAll('button, select, input:not([type=checkbox]), summary')]
@@ -20,8 +20,7 @@ test('plans offline: model worker is served from cache', async ({ page, context 
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
   await context.setOffline(true);
   await page.reload();
-  await page.getByRole('button', { name: 'Plan the day' }).click();
-  await expect(page.getByTestId('plan-kpis')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('bag-bar')).toBeVisible({ timeout: 60_000 });
 });
 
 test('UI stays responsive while planning at phone-like CPU speed', async ({ page }, info) => {
@@ -35,8 +34,9 @@ test('UI stays responsive while planning at phone-like CPU speed', async ({ page
       .observe({ type: 'longtask', buffered: false });
   });
   const t0 = Date.now();
-  await page.getByRole('button', { name: 'Plan the day' }).click();
-  await expect(page.getByTestId('plan-kpis')).toBeVisible({ timeout: 110_000 });
+  await page.getByRole('button', { name: 'More beaters' }).click();
+  await expect(page.getByTestId('bag-bar')).toBeVisible({ timeout: 110_000 });
+  await expect(page.locator('.hero.updating')).toHaveCount(0, { timeout: 110_000 });
   const total = Date.now() - t0;
   const longest = await page.evaluate(() => (window as unknown as { longest: number }).longest);
   const timings = await page.getByTestId('timings').textContent();
