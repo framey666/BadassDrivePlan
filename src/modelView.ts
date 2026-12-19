@@ -36,6 +36,8 @@ export function modelHTML(r: ModelReport | null): string {
         <tr><td>Heavy rain vs none</td><td>${signed(f.effect('rain_heavy') - 1)}</td></tr>
         <tr><td>Temperature +5 °C</td><td>${signed(f.effect('temp_c', 5) - 1)}</td></tr>
         <tr><td>20 beaters vs 12</td><td>${signed(f.effect('log_beaters', Math.log(20 / 12)) - 1)}</td></tr>
+        <tr><td>Woodland after lunch</td><td>${signed(f.effect('afternoon_woodland') - 1)}</td></tr>
+        <tr><td>Kale after lunch</td><td>${signed(f.effect('afternoon_kale') - 1)}</td></tr>
         <tr><td>Rest under 7 days</td><td>${signed(f.effect('rest_under_7') - 1)}</td></tr>
       </tbody>
     </table></div>

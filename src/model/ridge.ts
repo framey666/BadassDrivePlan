@@ -15,6 +15,8 @@ import type { HRow } from './history';
 export interface Design { names: string[]; encode(x: Features): number[] }
 
 const DAY = 86_400_000;
+/** Slot from the planned start time: after the lunch break is afternoon. */
+export const isAfternoon = (x: Features) => x.start_time >= '12:00';
 const progress = (x: Features) => (Date.parse(x.date) - Date.parse(`${x.season}-10-01`)) / DAY / 123;
 
 export function makeDesign(drives: string[]): Design {
@@ -25,6 +27,7 @@ export function makeDesign(drives: string[]): Design {
     'log_rest', 'rest_under_7',
     'progress_kale', 'progress_maize', 'progress_woodland',
     'depletion', 'rain_light', 'rain_heavy', 'log_beaters', 'temp_c',
+    'afternoon_kale', 'afternoon_maize', 'afternoon_woodland',
   ];
   return {
     names,
@@ -41,6 +44,7 @@ export function makeDesign(drives: string[]): Design {
         (x.cum_shot_before ?? 0) / x.released,
         x.rain === 'light' ? 1 : 0, x.rain === 'heavy' ? 1 : 0,
         Math.log(x.beaters), x.temp_c,
+        ...(['kale', 'maize', 'woodland'] as const).map((c) => (isAfternoon(x) && x.cover_type === c ? 1 : 0)),
       ];
     },
   };

@@ -17,6 +17,9 @@ row('light rain multiplier', f.effect('rain_light'), TRUTH.rain.light);
 row('temperature, per +5 °C (decoy)', f.effect('temp_c', 5), 1);
 row('beaters 20 vs 12', f.effect('log_beaters', Math.log(20 / 12)), beaterEffect(20) / beaterEffect(12));
 row('depletion, +0.3 of release shot', f.effect('depletion', 0.3), Math.exp(-TRUTH.depletion.k * 0.3));
+row('woodland, afternoon vs morning', f.effect('afternoon_woodland'), TRUTH.time_of_day.woodland_afternoon);
+row('kale, afternoon vs morning', f.effect('afternoon_kale'), 1 / TRUTH.time_of_day.kale_maize_morning);
+row('maize, afternoon vs morning', f.effect('afternoon_maize'), 1 / TRUTH.time_of_day.kale_maize_morning);
 // Wind: the fitted cos/sin per drive implies a favoured sector.
 const { drives } = generate(777, seasons);
 let hit = 0, near = 0;
