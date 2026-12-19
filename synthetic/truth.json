@@ -1,0 +1,176 @@
+{
+  "synthetic": true,
+  "truth": {
+    "seed": 20261219,
+    "seasons": [
+      2023,
+      2024,
+      2025
+    ],
+    "drives": 10,
+    "drives_per_day": 5,
+    "days_per_season": 20,
+    "base_rate": 0.15,
+    "drive_catchability_sd": 0.2,
+    "wind": {
+      "favoured": 1.2,
+      "opposite": 0.85,
+      "applies_when": "wind_strength != calm"
+    },
+    "rest": {
+      "formula": "1 - 0.40 * exp(-days/7)",
+      "depth": 0.4,
+      "scale_days": 7,
+      "first_use": "days counted from 1 Sep release"
+    },
+    "depletion": {
+      "formula": "exp(-k * cumulative_shot / released)",
+      "k": 1
+    },
+    "rain": {
+      "none": 1,
+      "light": 1,
+      "heavy": 0.85
+    },
+    "cover_by_progress": {
+      "note": "progress p = days since 1 Oct / 123",
+      "kale": [
+        1.15,
+        -0.3
+      ],
+      "maize": [
+        1.15,
+        -0.3
+      ],
+      "woodland": [
+        0.9,
+        0.25
+      ]
+    },
+    "beaters": {
+      "formula": "(1 - exp(-b/6)) / (1 - exp(-2))",
+      "scale": 6
+    },
+    "temperature": {
+      "effect": 0,
+      "note": "decoy: no true effect"
+    },
+    "dispersion_theta": 12,
+    "shot_ratio": {
+      "mean": 0.35,
+      "sd": 0.04,
+      "note": "per day, team quality"
+    },
+    "season3_release_factor": 0.9
+  },
+  "drives": [
+    {
+      "id": "D1",
+      "cover": "kale",
+      "favoured": 5,
+      "catchability": 0.7182644183670822,
+      "baseRelease": 1100
+    },
+    {
+      "id": "D2",
+      "cover": "kale",
+      "favoured": 7,
+      "catchability": 1.0230560173380223,
+      "baseRelease": 850
+    },
+    {
+      "id": "D3",
+      "cover": "kale",
+      "favoured": 4,
+      "catchability": 0.837428293587914,
+      "baseRelease": 500
+    },
+    {
+      "id": "D4",
+      "cover": "maize",
+      "favoured": 0,
+      "catchability": 0.9528233731009195,
+      "baseRelease": 1150
+    },
+    {
+      "id": "D5",
+      "cover": "maize",
+      "favoured": 1,
+      "catchability": 0.9640791194141113,
+      "baseRelease": 450
+    },
+    {
+      "id": "D6",
+      "cover": "maize",
+      "favoured": 2,
+      "catchability": 0.8754508084850751,
+      "baseRelease": 1150
+    },
+    {
+      "id": "D7",
+      "cover": "woodland",
+      "favoured": 6,
+      "catchability": 0.9206630830744096,
+      "baseRelease": 900
+    },
+    {
+      "id": "D8",
+      "cover": "woodland",
+      "favoured": 4,
+      "catchability": 1.1905558242647154,
+      "baseRelease": 1200
+    },
+    {
+      "id": "D9",
+      "cover": "woodland",
+      "favoured": 0,
+      "catchability": 1.069685357757814,
+      "baseRelease": 400
+    },
+    {
+      "id": "D10",
+      "cover": "woodland",
+      "favoured": 2,
+      "catchability": 0.9334125223122035,
+      "baseRelease": 1200
+    }
+  ],
+  "releases": {
+    "2023": {
+      "D1": 1065,
+      "D2": 847,
+      "D3": 517,
+      "D4": 1110,
+      "D5": 474,
+      "D6": 1122,
+      "D7": 873,
+      "D8": 1172,
+      "D9": 394,
+      "D10": 1171
+    },
+    "2024": {
+      "D1": 1143,
+      "D2": 885,
+      "D3": 506,
+      "D4": 1274,
+      "D5": 497,
+      "D6": 1180,
+      "D7": 919,
+      "D8": 1192,
+      "D9": 399,
+      "D10": 1198
+    },
+    "2025": {
+      "D1": 1043,
+      "D2": 823,
+      "D3": 468,
+      "D4": 1086,
+      "D5": 402,
+      "D6": 1035,
+      "D7": 746,
+      "D8": 1062,
+      "D9": 362,
+      "D10": 1039
+    }
+  }
+}

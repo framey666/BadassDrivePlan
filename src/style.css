@@ -36,3 +36,15 @@ main { padding: 0 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr
 .key.open { background: #3f6b3f; } .key.no-shoot { background: #4a4430; } .key.closed { background: #2a2a2a; }
 .toggle { display: flex; gap: 10px; align-items: center; min-height: 44px; }
 .toggle input { width: 22px; height: 22px; }
+.synth { margin: 0; padding: 8px 16px; background: #6b2a1f; color: #ffe2d6; font-weight: 600; font-size: .85rem; letter-spacing: .02em; }
+.tabs { display: flex; gap: 8px; padding: 0 16px 12px; }
+.tabs button, .seg button { flex: 1; min-height: 44px; border: 0; border-radius: 10px; background: #2b382b; color: var(--muted); font: inherit; }
+.tabs button[aria-current="page"], .seg button[aria-pressed="true"] { background: var(--accent); color: #1f2a1f; font-weight: 600; }
+.seg { display: flex; gap: 6px; margin-bottom: 12px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 3px; text-align: right; border-bottom: 1px solid #3a4a3a; white-space: nowrap; }
+th:first-child, td:first-child, [data-testid="drive-table"] th:nth-child(2), [data-testid="drive-table"] td:nth-child(2) { text-align: left; }
+th { color: var(--muted); font-weight: 500; }
+.tag { font-size: .7rem; padding: 1px 6px; border-radius: 6px; background: var(--warn); color: #1f2a1f; }
+.pct { font-size: .75rem; color: var(--muted); }
