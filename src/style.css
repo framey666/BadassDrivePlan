@@ -201,3 +201,4 @@ tr.primary td { color: var(--spruce); font-weight: 700; }
 .status .linkbtn { grid-column: 2; justify-self: start; }
 .linkbtn { min-height: 44px; display: inline-flex; align-items: center; padding: 0 4px; }
 html { scroll-padding-bottom: calc(90px + env(safe-area-inset-bottom)); scroll-padding-top: 16px; }
+.tabs { padding-left: max(4px, calc((100% - 760px) / 2)); padding-right: max(4px, calc((100% - 760px) / 2)); }

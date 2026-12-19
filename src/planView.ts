@@ -149,7 +149,7 @@ export function planHTML(inp: PlanInputs, prefs: ShootPrefs, report: ReportSumma
     <p class="kicker">${fmt(inp.date)} · your day</p>
     <h2 class="answer" data-testid="plan-answer">${p ? `<b data-testid="p-target">${pctText(p.pTarget)}%</b> chance of ${inp.target} birds` : report ? 'Working out your day…' : 'Loading the forecast…'}</h2>
     ${p ? bagBar(p, inp.target) : ''}
-    <p class="status ${report?.verdict.pass || forced ? 'pass' : ''}" data-testid="plan-model">${status}</p>
+    ${report || forced ? `<p class="status ${report?.verdict.pass || forced ? 'pass' : ''}" data-testid="plan-model">${status}</p>` : ''}
     ${p?.holdBack === 'applied' ? `<p class="status pass" data-testid="holdback-note"><span class="dot"></span><span>Saving your best drives: this is the lightest plan that still gives at least ${Math.round(inp.holdBack * 100)}%.</span></p>` : ''}
     ${p?.holdBack === 'not-possible' ? `<p class="status" data-testid="holdback-note"><span class="dot"></span><span>Can't save drives today: no plan reaches ${Math.round(inp.holdBack * 100)}%. Showing the best chance.</span></p>` : ''}
   </div></section>`;
