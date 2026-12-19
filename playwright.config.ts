@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 // not WebKit itself; real-Safari checks are a manual step per increment.
 export default defineConfig({
   testDir: 'tests/e2e',
-  use: { baseURL: 'http://localhost:4173', launchOptions: { executablePath: '/opt/pw-browsers/chromium' } },
+  use: { baseURL: 'http://localhost:4173', locale: 'en-GB', timezoneId: 'Europe/London', launchOptions: { executablePath: '/opt/pw-browsers/chromium' } },
   webServer: { command: 'npm run build && npm run preview', url: 'http://localhost:4173', reuseExistingServer: true, timeout: 60_000 },
   projects: [
     { name: 'android', use: { ...devices['Pixel 7'] } },

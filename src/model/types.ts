@@ -7,5 +7,7 @@ export type Features = Omit<Row, 'birds_flushed' | 'birds_shot'> & { cum_shot_be
 
 export interface Model {
   name: string;
+  /** True if predictions depend on the time slot (so drive order matters). */
+  timeAware?: boolean;
   predict(x: Features): Prediction;
 }

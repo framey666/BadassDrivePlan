@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('legal-day calendar', async ({ page }, info) => {
-  await page.goto('/?today=2026-12-19');
+  await page.goto('/?today=2026-12-19#calendar');
   await expect(page.getByRole('heading', { name: 'December 2026' })).toBeVisible();
   // No horizontal overflow: overflow makes mobile browsers zoom out and mis-tap.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -15,6 +15,7 @@ test('legal-day calendar', async ({ page }, info) => {
   await page.getByLabel('No shooting on Sundays').uncheck();
   await expect(page.getByRole('button', { name: '20 December 2026: shooting day', exact: true })).toBeVisible();
   await page.reload();
+  await page.getByRole('button', { name: 'Calendar' }).click();
   await expect(page.getByLabel('No shooting on Sundays')).not.toBeChecked();
 
   await page.getByRole('button', { name: 'Next month' }).click();
@@ -28,6 +29,6 @@ test('legal-day calendar', async ({ page }, info) => {
 });
 
 test('stale rules warning', async ({ page }) => {
-  await page.goto('/?today=2028-01-05');
+  await page.goto('/?today=2028-01-05#calendar');
   await expect(page.getByTestId('rules-age')).toContainText('Out of date');
 });

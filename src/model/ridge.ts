@@ -127,7 +127,7 @@ export function fitRidgeNB(train: HRow[], design: Design, opts: FitOptions): Rid
     return Math.exp(eta);
   };
   return {
-    name: 'Ridge NB model', lambda: opts.lambda, theta, names: design.names, beta, mean, sd, iterations: it, design,
+    name: 'Ridge NB model', timeAware: design.names.some((n) => n.startsWith('afternoon_')), lambda: opts.lambda, theta, names: design.names, beta, mean, sd, iterations: it, design,
     predict: (x) => ({ mu: predictMu(x), theta }),
     effect: (name, delta = 1) => { const j = design.names.indexOf(name); if (j < 1) throw new Error(name); return Math.exp((beta[j]! / sd[j]!) * delta); },
   };
