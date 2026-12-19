@@ -7,6 +7,7 @@ import { fmt } from './calendar';
 
 export interface PlanInputs {
   date: string; wind_dir: WindDir; wind_strength: Strength; temp_c: number; rain: Rain; beaters: number; target: number;
+  holdBack: number; // 0 = off, otherwise minimum chance of reaching the target
   drives: Record<string, { available: boolean; rest: number }>;
 }
 
@@ -33,7 +34,7 @@ export function defaultRest(rows: Row[], drive: string, date: string): number {
 export function defaultInputs(rows: Row[], date: string): PlanInputs {
   const drives: PlanInputs['drives'] = {};
   for (const d of driveCatalogue(rows)) drives[d.id] = { available: true, rest: defaultRest(rows, d.id, date) };
-  return { date, wind_dir: 'SW', wind_strength: 'moderate', temp_c: 6, rain: 'none', beaters: 14, target: 150, drives };
+  return { date, wind_dir: 'SW', wind_strength: 'moderate', temp_c: 6, rain: 'none', beaters: 14, target: 150, holdBack: 0, drives };
 }
 
 export function loadInputs(rows: Row[], date: string, store: Pick<Storage, 'getItem'> = localStorage): PlanInputs {
@@ -56,7 +57,7 @@ export function makePlan(rows: Row[], report: PipelineResult, inp: PlanInputs): 
   const drives: DriveInput[] = driveCatalogue(rows).map((d) => ({ ...d, available: inp.drives[d.id]?.available ?? true, rest: inp.drives[d.id]?.rest ?? 21 }));
   const model = report.inUse;
   return plan(drives, { date: inp.date, season: seasonOf(inp.date), wind_dir: inp.wind_dir, wind_strength: inp.wind_strength, temp_c: inp.temp_c, rain: inp.rain, beaters: inp.beaters },
-    model, shotRatio(rows), { target: inp.target, timeAware: !!model.timeAware, sims: 20000, seed: 7 });
+    model, shotRatio(rows), { target: inp.target, timeAware: !!model.timeAware, sims: 20000, seed: 7, ...(inp.holdBack > 0 ? { holdBack: { minP: inp.holdBack } } : {}) });
 }
 
 const opt = <T extends string>(vals: readonly T[], cur: T, label: (v: T) => string = (v) => v) =>
@@ -75,6 +76,7 @@ export function inputsHTML(inp: PlanInputs, rows: Row[]): string {
       <label>Temp °C <input type="number" name="temp_c" value="${inp.temp_c}" min="-15" max="25" step="1" inputmode="numeric"></label>
       <label>Rain <select name="rain">${opt(['none', 'light', 'heavy'] as const, inp.rain)}</select></label>
       <label>Beaters <input type="number" name="beaters" value="${inp.beaters}" min="1" max="40" inputmode="numeric"></label>
+      <label>Hold back if this sure <select name="holdBack" aria-label="Hold back best drives">${[0, 0.7, 0.8, 0.9].map((v) => `<option value="${v}" ${v === inp.holdBack ? 'selected' : ''}>${v ? `${v * 100}%` : 'Off'}</option>`).join('')}</select></label>
       <details class="drives-edit"><summary>Drives: availability and rest days</summary>
         <div class="drive-grid">${cat.map((d) => `
           <label class="dchk"><input type="checkbox" name="avail_${d.id}" ${inp.drives[d.id]?.available !== false ? 'checked' : ''}> ${d.id} <span class="pct">${d.cover}</span></label>
@@ -95,6 +97,7 @@ export function readForm(form: HTMLFormElement, prev: PlanInputs): PlanInputs {
   return {
     date: String(f.get('date') || prev.date), target: Math.max(1, Math.round(num('target', prev.target))),
     wind_dir: (f.get('wind_dir') as WindDir) ?? prev.wind_dir, wind_strength: (f.get('wind_strength') as Strength) ?? prev.wind_strength,
+    holdBack: [0, 0.7, 0.8, 0.9].includes(num('holdBack', prev.holdBack)) ? num('holdBack', prev.holdBack) : 0,
     temp_c: num('temp_c', prev.temp_c), rain: (f.get('rain') as Rain) ?? prev.rain, beaters: Math.max(1, Math.round(num('beaters', prev.beaters))), drives,
   };
 }
@@ -118,6 +121,7 @@ export function planHTML(inp: PlanInputs, prefs: ShootPrefs, report: PipelineRes
   </div></section>
   <section class="card"><h2>${p.orderMatters ? 'Recommended order' : 'Recommended drives'}</h2>
     <p class="small ${p.orderMatters ? '' : 'muted'}" data-testid="order-note">${p.note}</p>
+    ${p.holdBack === 'applied' ? `<p class="okline small" data-testid="holdback-note">Holding back: lowest-flush plan that still gives at least ${Math.round(inp.holdBack * 100)}% chance of the target.</p>` : p.holdBack === 'not-possible' ? `<p class="warn-text small" data-testid="holdback-note">Hold back not possible: no plan reaches ${Math.round(inp.holdBack * 100)}%. Showing the best chance instead.</p>` : ''}
     ${p.shortOfDrives ? '<p class="warn-text small">Fewer than five drives can be shot today.</p>' : ''}
     <ol class="order" data-testid="plan-order">
     ${p.placements.map((x, i) => `${i === 3 ? '<li class="lunch">Lunch 12:00–13:00</li>' : ''}<li><span class="num">${x.slot}</span><span class="dname">${x.drive.id} · ${x.drive.cover} · ${x.time}</span><span class="exp">${Math.round(x.pred.mu)}</span><span class="why">${x.reasons.join(', ')}</span><span class="rng">${x.range[0]}–${x.range[1]}</span></li>`).join('')}

@@ -13,7 +13,7 @@ export interface Conditions {
 /** Day-level share of flushed birds that are shot: Beta(a, b), fitted from history. */
 export interface ShotRatio { a: number; b: number }
 
-export interface PlanOptions { target: number; minRest?: number; sims?: number; seed?: number; timeAware: boolean; afternoonCover?: Partial<Record<Cover, number>> }
+export interface PlanOptions { holdBack?: { minP: number }; target: number; minRest?: number; sims?: number; seed?: number; timeAware: boolean; afternoonCover?: Partial<Record<Cover, number>> }
 
 export interface Placement { slot: number; time: string; drive: DriveInput; pred: Prediction; range: [number, number]; reasons: string[] }
 export interface Excluded { drive: DriveInput; reason: string }
@@ -21,6 +21,7 @@ export interface Plan {
   placements: Placement[]; excluded: Excluded[];
   pTarget: number; expectedBag: number; expectedFlush: number; bagRange: [number, number];
   orderMatters: boolean; note: string; shortOfDrives: boolean;
+  holdBack: 'off' | 'applied' | 'not-possible';
 }
 
 export function fitShotRatio(days: Array<{ flushed: number; shot: number }>): ShotRatio {
@@ -122,21 +123,39 @@ export function plan(drives: DriveInput[], c: Conditions, model: Model, sr: Shot
     }
   }
   cands.sort((x, y) => y.score - x.score);
-  // Refine the leading candidates with Monte Carlo on common random numbers.
-  const finalists = cands.slice(0, 12).map((cd) => {
+  const mc = (cd: Cand) => {
     const bags = simulateBag(cd.preds, sr, sims, seed);
     const p = bags.filter((b) => b >= opts.target).length / sims;
     const mean = bags.reduce((a, b) => a + b, 0) / sims;
     const sd = Math.sqrt(bags.reduce((a, b) => a + (b - mean) ** 2, 0) / sims);
     return { ...cd, p, mean, sd, bags };
-  });
+  };
+  // Refine the leading candidates with Monte Carlo on common random numbers.
+  const finalists = cands.slice(0, 12).map(mc);
   finalists.sort((x, y) => y.p - x.p || x.sd - y.sd);
-  const best = finalists[0];
+  let best = finalists[0];
+  let holdBack: Plan['holdBack'] = 'off';
+  if (best && opts.holdBack) {
+    // Hold back: the plan that spends the fewest expected birds while still meeting the
+    // confidence level. Screen by approximation (with margin), confirm by Monte Carlo.
+    const flush = (cd: Cand) => cd.preds.reduce((a, p) => a + p.mu, 0);
+    const pool = cands.filter((cd) => cd.score >= opts.holdBack!.minP - 0.05).sort((x, y) => flush(x) - flush(y));
+    holdBack = 'not-possible';
+    for (const cd of pool.slice(0, 40)) {
+      const m = mc(cd);
+      if (m.p >= opts.holdBack.minP) { best = m; holdBack = 'applied'; break; }
+    }
+  }
   if (!best) {
-    return { placements: [], excluded, pTarget: 0, expectedBag: 0, expectedFlush: 0, bagRange: [0, 0], orderMatters: false, note: 'No drives can be shot today.', shortOfDrives: true };
+    return { placements: [], excluded, pTarget: 0, expectedBag: 0, expectedFlush: 0, bagRange: [0, 0], orderMatters: false, note: 'No drives can be shot today.', shortOfDrives: true, holdBack: 'off' };
   }
   const chosen = new Set(best.order.map((d) => d.id));
-  for (const d of eligible) if (!chosen.has(d.id)) excluded.push({ drive: d, reason: 'Lower chance of reaching the target' });
+  const maxChosenMu = Math.max(...best.preds.map((p) => p.mu));
+  for (const d of eligible) {
+    if (chosen.has(d.id)) continue;
+    const strong = holdBack === 'applied' && pred(d, 0).mu >= maxChosenMu * 0.8;
+    excluded.push({ drive: d, reason: strong ? 'Held back: target reachable without it' : 'Lower chance of reaching the target' });
+  }
   excluded.sort((a, b) => byNum(a.drive, b.drive));
 
   // Display order: by model when time-aware; otherwise the shoot's usual order (drive number).
@@ -167,5 +186,6 @@ export function plan(drives: DriveInput[], c: Conditions, model: Model, sr: Shot
     note: opts.timeAware ? 'Order set by time of day: each drive is placed in the slot where the model expects it to flush best.'
       : 'Order makes no measurable difference with the baseline model. Shown in the usual drive order.',
     shortOfDrives: k < SLOT_TIMES.length,
+    holdBack,
   };
 }

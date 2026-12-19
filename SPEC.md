@@ -51,6 +51,8 @@ There are 10 drives, 5 drives per day, and 20 legal shoot days per season (Octob
 ## 5. Drive order
 **Objective (amended):** choose the drives *and* assign them to morning (1–3) and afternoon (4–5) slots to maximise P(total shot ≥ target bag), using Monte Carlo draws from each drive's predictive distribution for its slot. Ties are broken by lower variance. If the model in use has no time-of-day term (the baseline), the app says order makes no measurable difference and shows the shoot's usual order.
 
+**Hold back (amendment 3, optional, off by default):** the captain can set a confidence level (70/80/90%). The planner then picks the plan with the lowest expected flush whose P(bag ≥ target) still meets it, so the strongest drives are rested. Unused strong drives are marked "held back". If no plan meets the level, it falls back to the highest P and says so.
+
 **Hard constraints (all editable):**
 - drives available that day
 - minimum rest of 7 days
@@ -117,3 +119,4 @@ Forecast fetching, multi-user sync, real data import and accounts.
 |---|---|---|---|
 | 1 | 19 Dec 2026 | Cover × time-of-day effect added to the synthetic truth, model and optimiser | A target-bag total does not depend on order; the user chose time of day as the factor that should set it. Effect fixed and committed before refitting. |
 | 2 | 19 Dec 2026 | Coverage test changed from fixed 75–85% to the exact 95% binomial band for the test size (72–88% at n=100) | A calibrated model falls outside 75–85% about 17% of the time with 100 rows. Change does not alter the season-3 verdict (fails on CI). |
+| 3 | 19 Dec 2026 | Optional hold-back mode | Maximising P(target) always uses the biggest drives and depletes them on easy days. User asked for discretionary hold-back. |

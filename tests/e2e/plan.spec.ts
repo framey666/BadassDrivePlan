@@ -49,3 +49,13 @@ test('demo flag shows time-of-day ordering, clearly bannered', async ({ page }, 
   for (const i of [3, 4]) await expect(items.nth(i)).toContainText('woodland');
   await page.screenshot({ path: `demo/inc6-plan-demo-ridge-${info.project.name}.png`, fullPage: true });
 });
+
+test('hold back uses fewer birds on an easy day', async ({ page }, info) => {
+  await page.goto('/?today=2027-01-09');
+  await page.getByLabel('Target bag').fill('120');
+  await page.getByLabel('Hold back best drives').selectOption('0.8');
+  await page.getByRole('button', { name: 'Plan the day' }).click();
+  await expect(page.getByTestId('holdback-note')).toContainText('at least 80%', { timeout: 30_000 });
+  await expect(page.getByTestId('plan-excluded')).toContainText('Held back');
+  await page.screenshot({ path: `demo/inc6-holdback-${info.project.name}.png`, fullPage: true });
+});

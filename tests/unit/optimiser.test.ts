@@ -77,3 +77,25 @@ describe('bag probability', () => {
     expect(sr.a / (sr.a + sr.b)).toBeCloseTo(mean, 6);
   });
 });
+
+describe('hold back', () => {
+  it('is off by default and changes nothing', () => {
+    const a = plan(drives(), C, flat, SR, { target: 120, timeAware: false, sims: 2000 });
+    expect(a.holdBack).toBe('off');
+  });
+  it('on an easy day, uses weaker drives and marks strong ones held back', () => {
+    const max = plan(drives(), C, flat, SR, { target: 120, timeAware: false, sims: 4000 });
+    const hb = plan(drives(), C, flat, SR, { target: 120, timeAware: false, sims: 4000, holdBack: { minP: 0.8 } });
+    expect(hb.holdBack).toBe('applied');
+    expect(hb.pTarget).toBeGreaterThanOrEqual(0.8);
+    expect(hb.expectedFlush).toBeLessThan(max.expectedFlush);
+    expect(hb.placements.map((x) => x.drive.id)).not.toContain('D10');
+    expect(hb.excluded.find((e) => e.drive.id === 'D10')!.reason).toMatch(/Held back/);
+  });
+  it('falls back to the best chance when the level cannot be met', () => {
+    const hb = plan(drives(), C, flat, SR, { target: 400, timeAware: false, sims: 2000, holdBack: { minP: 0.8 } });
+    const max = plan(drives(), C, flat, SR, { target: 400, timeAware: false, sims: 2000 });
+    expect(hb.holdBack).toBe('not-possible');
+    expect(hb.pTarget).toBe(max.pTarget);
+  });
+});
