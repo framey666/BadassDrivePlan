@@ -120,3 +120,11 @@ Forecast fetching, multi-user sync, real data import and accounts.
 | 1 | 19 Dec 2026 | Cover × time-of-day effect added to the synthetic truth, model and optimiser | A target-bag total does not depend on order; the user chose time of day as the factor that should set it. Effect fixed and committed before refitting. |
 | 2 | 19 Dec 2026 | Coverage test changed from fixed 75–85% to the exact 95% binomial band for the test size (72–88% at n=100) | A calibrated model falls outside 75–85% about 17% of the time with 100 rows. Change does not alter the season-3 verdict (fails on CI). |
 | 3 | 19 Dec 2026 | Optional hold-back mode | Maximising P(target) always uses the biggest drives and depletes them on easy days. User asked for discretionary hold-back. |
+
+## 12. Proof-of-concept security decisions (19 Dec 2026)
+| Decision | Status |
+|---|---|
+| Weak passphrases | Warn only (12-character minimum kept). Revisit before real use. |
+| Drive names on plan when unlocked | Shown. |
+| Backups | Local file only; no cloud storage. |
+| Deferred to production | Argon2id or a stronger KDF, a strength gate, app-switcher snapshot hardening, release signing. |
