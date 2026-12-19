@@ -133,14 +133,15 @@ function clockAfter(start: string, mins: number): string {
 
 export interface Dataset { rows: Row[]; drives: DriveDef[]; releases: Record<number, Record<string, number>> }
 
-export function generate(seed: number = TRUTH.seed): Dataset {
+export function generate(seed: number = TRUTH.seed, seasons: readonly number[] = TRUTH.seasons): Dataset {
   const r = mulberry32(seed);
   const drives = makeDrives(r);
   const rows: Row[] = [];
   const releases: Record<number, Record<string, number>> = {};
 
-  TRUTH.seasons.forEach((season, si) => {
-    const factor = si === 2 ? TRUTH.season3_release_factor : 1;
+  seasons.forEach((season, si) => {
+    // The final season gets the release cut (season 3 in the standard set).
+    const factor = si === seasons.length - 1 && seasons.length > 1 ? TRUTH.season3_release_factor : 1;
     const rel: Record<string, number> = {};
     for (const d of drives) rel[d.id] = Math.round(d.baseRelease * (1 + 0.05 * normal(r)) * factor);
     releases[season] = rel;

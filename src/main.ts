@@ -36,7 +36,7 @@ function render(): void {
       <button data-tab="model" aria-current="${tab === 'model' ? 'page' : 'false'}">Model</button>
     </nav>
     <main>
-      ${tab === 'calendar' ? calendarHTML(cal, prefs, today) : tab === 'data' ? dataHTML(ROWS, dataSeason) : modelHTML(report ??= buildReport(ROWS))}
+      ${tab === 'calendar' ? calendarHTML(cal, prefs, today) : tab === 'data' ? dataHTML(ROWS, dataSeason) : modelHTML(report)}
       <section class="card"><h2>Device</h2><p>Storage: <span data-testid="persist">${persistText}</span></p></section>
     </main>`;
   updateNet();
@@ -47,6 +47,7 @@ app.addEventListener('click', (e) => {
   if (!t) return;
   if (t.dataset.tab) { tab = t.dataset.tab as Tab; history.replaceState(null, '', tab === 'calendar' ? location.pathname + location.search : '#' + tab); }
   if (t.dataset.season) dataSeason = Number(t.dataset.season);
+  if (tab === 'model') ensureReport();
   if (t.dataset.date) cal = { ...cal, selected: t.dataset.date };
   if (t.dataset.act === 'prev') cal = { ...cal, monthIdx: Math.max(0, cal.monthIdx - 1) };
   if (t.dataset.act === 'next') cal = { ...cal, monthIdx: Math.min(seasonMonths(cal.season).length - 1, cal.monthIdx + 1) };
@@ -69,7 +70,14 @@ function updateNet(): void {
   el.dataset.state = navigator.onLine ? 'on' : 'off';
 }
 
+// Fitting takes ~1 s on a laptop; defer so the screen paints first.
+function ensureReport(): void {
+  if (report) return;
+  setTimeout(() => { report = buildReport(ROWS); render(); }, 30);
+}
+
 render();
+if (tab === 'model') ensureReport();
 window.addEventListener('online', updateNet);
 window.addEventListener('offline', updateNet);
 

@@ -35,14 +35,15 @@ There are 10 drives, 5 drives per day, and 20 legal shoot days per season (Octob
 ## 4. Models and evaluation
 | Item | Decision |
 |---|---|
-| Baseline | Per-drive mean flush, with a negative binomial dispersion fitted to its residuals to give the range |
+| Baselines | **Primary:** per-drive flush rate (Σ flushed ÷ Σ released over training rows) × this season's releases. **Also reported:** plain per-drive mean flush. Both use one NB dispersion fitted to their residuals for the range. (Changed after increment 4: the plain mean ignores releases, so it is a soft target.) |
 | Candidate | Ridge-penalised negative binomial GLM, log link, `log(released)` as an offset-like covariate, fitted in the browser (IRLS) |
 | Tuning | Ridge λ chosen by leave-one-season-out on seasons 1–2 only |
 | Test set | Season 3 only, never used for tuning |
 | Primary metric | Mean NB log score |
 | Secondary metrics | MAE; coverage of the 80% interval |
-| Pass rule | Candidate log score better than baseline, **and** a bootstrap 95% CI for the difference (2,000 resamples by shoot day) excludes 0, **and** coverage between 75% and 85% |
-| On fail | App shows "Model does not beat per-drive average on held-out season. Using baseline." and predicts with the baseline. |
+| Pass rule | Judged against the **primary** baseline. Candidate log score better than baseline, **and** a bootstrap 95% CI for the difference (2,000 resamples by shoot day) excludes 0, **and** coverage between 75% and 85% |
+| On fail | App shows "Model does not beat the baseline on the held-out season. Using baseline." and predicts with the primary baseline. |
+| History features | Cumulative birds shot on a drive earlier in the same season is derived from earlier records (known on the morning). Test season scored one day ahead in date order. |
 | Cross-check | A one-off Python script (statsmodels) must match the JS coefficients to within 1e-3 on the synthetic data |
 | Recovery check | Report the fitted effects against `truth.json`. A non-zero temperature effect is reported as a failure of the model. |
 

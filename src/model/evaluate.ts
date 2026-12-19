@@ -66,7 +66,7 @@ export function verdict(candidate: Scores, baseline: Scores, boot: Bootstrap): V
   return { pass: better && sig && cov, reasons };
 }
 
-export function splitLatest(rows: Row[]): { train: Row[]; test: Row[]; testSeason: number } {
+export function splitLatest<T extends Row>(rows: T[]): { train: T[]; test: T[]; testSeason: number } {
   const testSeason = Math.max(...rows.map((r) => r.season));
   return { train: rows.filter((r) => r.season < testSeason), test: rows.filter((r) => r.season === testSeason), testSeason };
 }

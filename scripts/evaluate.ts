@@ -1,12 +1,12 @@
 // Offline evaluation report. The oracle uses the hidden truth and lives here,
 // outside src/, so the app and its models can never see it.
 import { ROWS } from '../src/data';
-import { fitBaseline } from '../src/model/baseline';
+import { runPipeline } from '../src/model/pipeline';
 import { score, splitLatest } from '../src/model/evaluate';
 import { TRUTH, generate, trueMean } from '../src/synth/generate';
 
 const { train, test, testSeason } = splitLatest(ROWS);
-const base = fitBaseline(train);
+const pipe = runPipeline(ROWS);
 
 // Oracle: replay the generator's true mean for each test row.
 const { drives } = generate();
@@ -23,9 +23,9 @@ const oracle = { name: 'Oracle (true mean, not available to app)', predict: (x: 
 
 const fmt = (s: ReturnType<typeof score>) => `${s.model.padEnd(42)} log score ${s.logScore.toFixed(3)}  MAE ${s.mae.toFixed(1)}  80% coverage ${(100 * s.coverage80).toFixed(0)}%`;
 console.log(`Test season ${testSeason}/${testSeason + 1 - 2000}: ${test.length} drive-days. Trained on ${train.length}.`);
-console.log(`Baseline theta = ${base.theta.toFixed(2)} (true ${TRUTH.dispersion_theta})`);
-console.log(fmt(score(base, test)));
+for (const s of [pipe.plain, pipe.rate, pipe.ridge]) console.log(fmt(s));
 console.log(fmt(score(oracle, test)));
-const meanPred = test.reduce((a, r) => a + base.predict(r).mu, 0) / test.length;
-const meanObs = test.reduce((a, r) => a + r.birds_flushed, 0) / test.length;
-console.log(`Baseline mean prediction ${meanPred.toFixed(1)} vs observed ${meanObs.toFixed(1)} (bias ${(100 * (meanPred / meanObs - 1)).toFixed(0)}%)`);
+console.log(`Ridge − rate baseline: ${pipe.boot.meanDiff.toFixed(3)}, 95% CI [${pipe.boot.lo.toFixed(3)}, ${pipe.boot.hi.toFixed(3)}]; lambda ${pipe.tuning.lambda}`);
+console.log(`Verdict: ${pipe.verdict.pass ? 'PASS' : 'FAIL'} - ${pipe.verdict.reasons.join('; ')}`);
+const f = pipe.fit;
+console.log(`Estimated vs true: heavy rain ${f.effect('rain_heavy').toFixed(3)} (0.850), temp +5C ${f.effect('temp_c', 5).toFixed(3)} (1.000 decoy)`);

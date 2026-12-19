@@ -1,50 +1,44 @@
 import type { Row } from './synth/generate';
-import { fitBaseline } from './model/baseline';
-import { score, splitLatest, type Scores } from './model/evaluate';
-import { interval } from './model/nb';
+import { runPipeline, type PipelineResult } from './model/pipeline';
 
-export interface ModelReport { testSeason: number; nTrain: number; baseline: Scores; theta: number; perDrive: Array<{ drive: string; mu: number; lo: number; hi: number }> }
+export type ModelReport = PipelineResult;
+export const buildReport = (rows: Row[]): ModelReport => runPipeline(rows);
 
-export function buildReport(rows: Row[]): ModelReport {
-  const { train, test, testSeason } = splitLatest(rows);
-  const base = fitBaseline(train);
-  const drives = Object.keys(base.means).sort((a, b) => +a.slice(1) - +b.slice(1));
-  return {
-    testSeason, nTrain: train.length, baseline: score(base, test), theta: base.theta,
-    perDrive: drives.map((d) => {
-      const p = base.predict({ ...test[0]!, drive_id: d });
-      const [lo, hi] = interval(p);
-      return { drive: d, mu: p.mu, lo, hi };
-    }),
-  };
-}
+const minus = (x: number, dp: number) => x.toFixed(dp).replace('-', '\u2212');
+const pct = (x: number) => `${Math.round(100 * x)}%`;
+const signed = (x: number) => { const v = Math.round(100 * x); return v === 0 ? '0%' : `${v > 0 ? '+' : '\u2212'}${Math.abs(v)}%`; };
 
-export function modelHTML(r: ModelReport): string {
-  const s = r.baseline;
+export function modelHTML(r: ModelReport | null): string {
+  if (!r) return '<section class="card" data-testid="model-status"><h2>Fitting models…</h2><p class="muted">Takes a few seconds on a phone.</p></section>';
   const label = `${String(r.testSeason).slice(2)}/${String(r.testSeason + 1).slice(2)}`;
+  const f = r.fit;
+  const rows = [r.plain, r.rate, r.ridge];
   return `
-  <section class="card" data-testid="model-status">
-    <h2>Model in use: per-drive average</h2>
-    <p>The candidate model is not built yet. Until it beats this baseline on the held-out season, predictions use the baseline.</p>
+  <section class="card ${r.verdict.pass ? '' : 'failcard'}" data-testid="model-status">
+    <h2>${r.verdict.pass ? 'Model in use: ridge NB model' : 'Model does not beat the baseline on the held-out season. Using baseline.'}</h2>
+    <p class="small">${r.verdict.pass ? 'It passed all three tests on the held-out season.' : 'Forecasts use the per-drive rate × released baseline, so weather and rest do not change them.'}</p>
+    <ul class="checks">${r.verdict.reasons.map((x) => `<li>${x}</li>`).join('')}</ul>
   </section>
   <section class="card">
-    <h2>Baseline on held-out season ${label}</h2>
-    <div class="scroll"><table data-testid="baseline-scores">
-      <thead><tr><th>Measure</th><th>Value</th></tr></thead>
+    <h2>Held-out season ${label}</h2>
+    <div class="scroll"><table data-testid="model-scores">
+      <thead><tr><th>Model</th><th>Log score</th><th>Error</th><th>80%</th></tr></thead>
+      <tbody>${rows.map((s) => `<tr${s === r.rate ? ' class="primary"' : ''}><td>${s === r.plain ? 'Drive average' : s === r.rate ? 'Rate × released' : 'Ridge NB'}</td><td>${minus(s.logScore, 3)}</td><td>${s.mae.toFixed(1)}</td><td>${pct(s.coverage80)}</td></tr>`).join('')}</tbody>
+    </table></div>
+    <p class="small" data-testid="model-ci">Ridge minus primary baseline: ${minus(r.boot.meanDiff, 3)} per drive-day, 95% CI ${minus(r.boot.lo, 3)} to ${minus(r.boot.hi, 3)} (${r.boot.resamples.toLocaleString('en-GB')} resamples by shoot day).</p>
+    <p class="muted small">Log score: higher is better. Error: average birds. 80%: share of results inside the 80% range (target 75–85%). Trained on ${r.nTrain} drive-days, tested on ${r.nTest}. Ridge penalty ${r.tuning.lambda.toFixed(0)}, chosen by leave-one-season-out on training seasons only.</p>
+  </section>
+  <section class="card">
+    <h2>What the ridge model estimated</h2>
+    <div class="scroll"><table data-testid="model-effects">
+      <thead><tr><th>Factor</th><th>Effect</th></tr></thead>
       <tbody>
-        <tr><td>Drive-days tested</td><td>${s.n} <span class="pct">(trained on ${r.nTrain})</span></td></tr>
-        <tr><td>Log score <span class="pct">higher is better</span></td><td>${s.logScore.toFixed(3).replace("-", "\u2212")}</td></tr>
-        <tr><td>Average error</td><td>${s.mae.toFixed(1)} birds</td></tr>
-        <tr><td>80% range covered</td><td>${(100 * s.coverage80).toFixed(0)}% <span class="pct">target 75–85</span></td></tr>
+        <tr><td>Heavy rain vs none</td><td>${signed(f.effect('rain_heavy') - 1)}</td></tr>
+        <tr><td>Temperature +5 °C</td><td>${signed(f.effect('temp_c', 5) - 1)}</td></tr>
+        <tr><td>20 beaters vs 12</td><td>${signed(f.effect('log_beaters', Math.log(20 / 12)) - 1)}</td></tr>
+        <tr><td>Rest under 7 days</td><td>${signed(f.effect('rest_under_7') - 1)}</td></tr>
       </tbody>
     </table></div>
-  </section>
-  <section class="card">
-    <h2>Baseline forecast per drive</h2>
-    <div class="scroll"><table data-testid="baseline-drives">
-      <thead><tr><th>Drive</th><th>Expected</th><th>80% range</th></tr></thead>
-      <tbody>${r.perDrive.map((d) => `<tr><td>${d.drive}</td><td>${Math.round(d.mu)}</td><td>${d.lo}–${d.hi}</td></tr>`).join('')}</tbody>
-    </table></div>
-    <p class="muted small">Same forecast every day: the baseline ignores weather, rest and the season. That is what the candidate model must improve on.</p>
+    <p class="muted small">Heavily shrunk with only two training seasons, so effects are pulled towards zero. Not used for forecasts while the model fails.${Math.abs(f.effect('temp_c', 5) - 1) >= 0.02 ? ' <span class="warn-text" data-testid="decoy-warning">Temperature is a decoy with no true effect in the synthetic data; a non-zero estimate here is a model error.</span>' : ''}</p>
   </section>`;
 }

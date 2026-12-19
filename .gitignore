@@ -3,3 +3,4 @@ dist
 test-results
 playwright-report
 demo/*.png
+crosscheck/cases.json
