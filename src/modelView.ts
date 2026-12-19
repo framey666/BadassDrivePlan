@@ -26,7 +26,7 @@ export function modelHTML(r: ModelReport | null): string {
       <tbody>${rows.map((s) => `<tr${s === r.rate ? ' class="primary"' : ''}><td>${s === r.plain ? 'Drive average' : s === r.rate ? 'Rate × released' : 'Ridge NB'}</td><td>${minus(s.logScore, 3)}</td><td>${s.mae.toFixed(1)}</td><td>${pct(s.coverage80)}</td></tr>`).join('')}</tbody>
     </table></div>
     <p class="small" data-testid="model-ci">Ridge minus primary baseline: ${minus(r.boot.meanDiff, 3)} per drive-day, 95% CI ${minus(r.boot.lo, 3)} to ${minus(r.boot.hi, 3)} (${r.boot.resamples.toLocaleString('en-GB')} resamples by shoot day).</p>
-    <p class="muted small">Log score: higher is better. Error: average birds. 80%: share of results inside the 80% range (target 75–85%). Trained on ${r.nTrain} drive-days, tested on ${r.nTest}. Ridge penalty ${r.tuning.lambda.toFixed(0)}, chosen by leave-one-season-out on training seasons only.</p>
+    <p class="muted small">Log score: higher is better. Error: average birds. 80%: share of results inside the 80% range (target ${Math.round(100 * r.verdict.band[0])}–${Math.round(100 * r.verdict.band[1])}% for ${r.nTest} drive-days). Trained on ${r.nTrain} drive-days, tested on ${r.nTest}. Ridge penalty ${r.tuning.lambda.toFixed(0)}, chosen by leave-one-season-out on training seasons only.</p>
   </section>
   <section class="card">
     <h2>What the ridge model estimated</h2>

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ROWS } from '../../src/data';
 import { fitBaseline } from '../../src/model/baseline';
-import { pairedBootstrap, score, splitLatest, verdict, type Scores } from '../../src/model/evaluate';
+import { coverageBand, pairedBootstrap, score, splitLatest, verdict, type Scores } from '../../src/model/evaluate';
 import { fitTheta, interval, lgamma, nbLogPmf, nbQuantile } from '../../src/model/nb';
 import { mulberry32, negBin } from '../../src/synth/rng';
 import type { Row } from '../../src/synth/generate';
@@ -74,11 +74,17 @@ describe('evaluation harness', () => {
     const bad = score({ name: 'b', predict: () => ({ mu: 60, theta: 12 }) }, rows);
     expect(pairedBootstrap(good.perRow, bad.perRow, rows.map((r) => r.date)).lo).toBeGreaterThan(0);
   });
+  it('coverage band is the exact binomial 95% range', () => {
+    expect(coverageBand(100)).toEqual([0.72, 0.88]);
+    const [lo, hi] = coverageBand(1000);
+    expect(lo).toBeGreaterThan(0.77); expect(hi).toBeLessThan(0.83);
+  });
   it('verdict needs all three conditions', () => {
-    const s = (logScore: number, coverage80: number): Scores => ({ model: 'x', n: 1, logScore, mae: 0, coverage80, perRow: [] });
+    const s = (logScore: number, coverage80: number): Scores => ({ model: 'x', n: 100, logScore, mae: 0, coverage80, perRow: [] });
     expect(verdict(s(-4, 0.8), s(-5, 0.8), { meanDiff: 1, lo: 0.1, hi: 2, resamples: 1 }).pass).toBe(true);
     expect(verdict(s(-4, 0.8), s(-5, 0.8), { meanDiff: 1, lo: -0.1, hi: 2, resamples: 1 }).pass).toBe(false);
     expect(verdict(s(-4, 0.9), s(-5, 0.8), { meanDiff: 1, lo: 0.1, hi: 2, resamples: 1 }).pass).toBe(false);
+    expect(verdict(s(-4, 0.73), s(-5, 0.8), { meanDiff: 1, lo: 0.1, hi: 2, resamples: 1 }).pass).toBe(true);
     expect(verdict(s(-6, 0.8), s(-5, 0.8), { meanDiff: -1, lo: 0.1, hi: 2, resamples: 1 }).pass).toBe(false);
   });
 });

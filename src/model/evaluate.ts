@@ -52,18 +52,36 @@ export function pairedBootstrap(a: number[], b: number[], days: string[], resamp
   return { meanDiff, lo: stats[Math.floor(0.025 * resamples)]!, hi: stats[Math.ceil(0.975 * resamples) - 1]!, resamples };
 }
 
-export interface Verdict { pass: boolean; reasons: string[] }
+export interface Verdict { pass: boolean; reasons: string[]; band: [number, number] }
+
+/**
+ * Coverage a perfectly calibrated 80% interval would show in 95% of test sets
+ * of size n: exact binomial 2.5% and 97.5% quantiles of Bin(n, level), as shares.
+ */
+export function coverageBand(n: number, level = 0.8, conf = 0.95): [number, number] {
+  const a = (1 - conf) / 2;
+  let cdf = 0, lo = -1, hi = n;
+  const logC = (k: number) => { let s = 0; for (let i = 1; i <= k; i++) s += Math.log((n - k + i) / i); return s; };
+  for (let k = 0; k <= n; k++) {
+    cdf += Math.exp(logC(k) + k * Math.log(level) + (n - k) * Math.log(1 - level));
+    if (lo < 0 && cdf >= a) lo = k;
+    if (cdf >= 1 - a) { hi = k; break; }
+  }
+  return [lo / n, hi / n];
+}
 
 /** The pass rule agreed in SPEC §4. */
 export function verdict(candidate: Scores, baseline: Scores, boot: Bootstrap): Verdict {
   const reasons: string[] = [];
   const better = candidate.logScore > baseline.logScore;
   const sig = boot.lo > 0;
-  const cov = candidate.coverage80 >= 0.75 && candidate.coverage80 <= 0.85;
+  const band = coverageBand(candidate.n);
+  const cov = candidate.coverage80 >= band[0] && candidate.coverage80 <= band[1];
+  const b = `${Math.round(100 * band[0])}–${Math.round(100 * band[1])}%`;
   reasons.push(better ? 'Log score better than baseline' : 'Log score not better than baseline');
   reasons.push(sig ? '95% CI of the difference excludes zero' : '95% CI of the difference includes zero');
-  reasons.push(cov ? '80% interval coverage within 75–85%' : `80% interval coverage ${(100 * candidate.coverage80).toFixed(0)}% outside 75–85%`);
-  return { pass: better && sig && cov, reasons };
+  reasons.push(cov ? `80% interval coverage within ${b} (95% band for ${candidate.n} rows)` : `80% interval coverage ${(100 * candidate.coverage80).toFixed(0)}% outside ${b} (95% band for ${candidate.n} rows)`);
+  return { pass: better && sig && cov, reasons, band };
 }
 
 export function splitLatest<T extends Row>(rows: T[]): { train: T[]; test: T[]; testSeason: number } {
