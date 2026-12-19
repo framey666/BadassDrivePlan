@@ -4,6 +4,7 @@ import { requestPersistence } from './storage';
 import { calendarHTML, initialState, seasonMonths, todayISO, type CalState } from './calendar';
 import { loadPrefs, savePrefs } from './prefs';
 import { HAS_SYNTHETIC, ROWS, dataHTML } from './data';
+import { buildReport, modelHTML } from './modelView';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 // ?today=YYYY-MM-DD lets tests and demos pin the date. Display only.
@@ -12,8 +13,9 @@ const today = pinned && /^\d{4}-\d{2}-\d{2}$/.test(pinned) ? pinned : todayISO()
 let prefs = loadPrefs();
 let cal: CalState = initialState(today);
 let persistText = 'checking…';
-type Tab = 'calendar' | 'data';
-let tab: Tab = location.hash === '#data' ? 'data' : 'calendar';
+type Tab = 'calendar' | 'data' | 'model';
+let tab: Tab = location.hash === '#data' ? 'data' : location.hash === '#model' ? 'model' : 'calendar';
+let report: ReturnType<typeof buildReport> | null = null;
 let dataSeason = Math.max(...ROWS.map((r) => r.season));
 
 function isStandalone(): boolean {
@@ -31,9 +33,10 @@ function render(): void {
     <nav class="tabs" aria-label="Sections">
       <button data-tab="calendar" aria-current="${tab === 'calendar' ? 'page' : 'false'}">Calendar</button>
       <button data-tab="data" aria-current="${tab === 'data' ? 'page' : 'false'}">Data</button>
+      <button data-tab="model" aria-current="${tab === 'model' ? 'page' : 'false'}">Model</button>
     </nav>
     <main>
-      ${tab === 'calendar' ? calendarHTML(cal, prefs, today) : dataHTML(ROWS, dataSeason)}
+      ${tab === 'calendar' ? calendarHTML(cal, prefs, today) : tab === 'data' ? dataHTML(ROWS, dataSeason) : modelHTML(report ??= buildReport(ROWS))}
       <section class="card"><h2>Device</h2><p>Storage: <span data-testid="persist">${persistText}</span></p></section>
     </main>`;
   updateNet();
@@ -42,7 +45,7 @@ function render(): void {
 app.addEventListener('click', (e) => {
   const t = (e.target as HTMLElement).closest<HTMLElement>('[data-date],[data-act],[data-tab],[data-season]');
   if (!t) return;
-  if (t.dataset.tab) { tab = t.dataset.tab as Tab; history.replaceState(null, '', tab === 'data' ? '#data' : location.pathname + location.search); }
+  if (t.dataset.tab) { tab = t.dataset.tab as Tab; history.replaceState(null, '', tab === 'calendar' ? location.pathname + location.search : '#' + tab); }
   if (t.dataset.season) dataSeason = Number(t.dataset.season);
   if (t.dataset.date) cal = { ...cal, selected: t.dataset.date };
   if (t.dataset.act === 'prev') cal = { ...cal, monthIdx: Math.max(0, cal.monthIdx - 1) };

@@ -1,0 +1,72 @@
+import type { Row } from '../synth/generate';
+import { mulberry32 } from '../synth/rng';
+import { interval, nbLogPmf } from './nb';
+import type { Model } from './types';
+
+export interface Scores {
+  model: string;
+  n: number;
+  logScore: number; // mean log predictive probability; higher is better
+  mae: number;      // mean absolute error of the predicted mean
+  coverage80: number;
+  perRow: number[]; // log score per row, for paired comparison
+}
+
+export function score(model: Model, test: Row[]): Scores {
+  const perRow: number[] = [];
+  let ae = 0, inside = 0;
+  for (const r of test) {
+    const p = model.predict(r);
+    perRow.push(nbLogPmf(r.birds_flushed, p.mu, p.theta));
+    ae += Math.abs(r.birds_flushed - p.mu);
+    const [lo, hi] = interval(p, 0.8);
+    if (r.birds_flushed >= lo && r.birds_flushed <= hi) inside++;
+  }
+  const n = test.length;
+  return { model: model.name, n, logScore: perRow.reduce((a, b) => a + b, 0) / n, mae: ae / n, coverage80: inside / n, perRow };
+}
+
+export interface Bootstrap { meanDiff: number; lo: number; hi: number; resamples: number }
+
+/**
+ * Paired bootstrap of the mean log-score difference (a − b), resampling whole
+ * shoot days: drives on the same day share weather, so rows are not independent.
+ */
+export function pairedBootstrap(a: number[], b: number[], days: string[], resamples = 2000, seed = 1): Bootstrap {
+  const byDay = new Map<string, number[]>();
+  days.forEach((d, i) => { const l = byDay.get(d) ?? []; l.push(a[i]! - b[i]!); byDay.set(d, l); });
+  const groups = [...byDay.values()];
+  const all = groups.flat();
+  const meanDiff = all.reduce((s, x) => s + x, 0) / all.length;
+  const r = mulberry32(seed);
+  const stats: number[] = [];
+  for (let k = 0; k < resamples; k++) {
+    let s = 0, n = 0;
+    for (let g = 0; g < groups.length; g++) {
+      const grp = groups[Math.floor(r() * groups.length)]!;
+      for (const x of grp) { s += x; n++; }
+    }
+    stats.push(s / n);
+  }
+  stats.sort((x, y) => x - y);
+  return { meanDiff, lo: stats[Math.floor(0.025 * resamples)]!, hi: stats[Math.ceil(0.975 * resamples) - 1]!, resamples };
+}
+
+export interface Verdict { pass: boolean; reasons: string[] }
+
+/** The pass rule agreed in SPEC §4. */
+export function verdict(candidate: Scores, baseline: Scores, boot: Bootstrap): Verdict {
+  const reasons: string[] = [];
+  const better = candidate.logScore > baseline.logScore;
+  const sig = boot.lo > 0;
+  const cov = candidate.coverage80 >= 0.75 && candidate.coverage80 <= 0.85;
+  reasons.push(better ? 'Log score better than baseline' : 'Log score not better than baseline');
+  reasons.push(sig ? '95% CI of the difference excludes zero' : '95% CI of the difference includes zero');
+  reasons.push(cov ? '80% interval coverage within 75–85%' : `80% interval coverage ${(100 * candidate.coverage80).toFixed(0)}% outside 75–85%`);
+  return { pass: better && sig && cov, reasons };
+}
+
+export function splitLatest(rows: Row[]): { train: Row[]; test: Row[]; testSeason: number } {
+  const testSeason = Math.max(...rows.map((r) => r.season));
+  return { train: rows.filter((r) => r.season < testSeason), test: rows.filter((r) => r.season === testSeason), testSeason };
+}
