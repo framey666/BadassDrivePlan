@@ -4,8 +4,9 @@ import { requestPersistence } from './storage';
 import { calendarHTML, initialState, seasonMonths, todayISO, type CalState } from './calendar';
 import { loadPrefs, savePrefs } from './prefs';
 import { HAS_SYNTHETIC, ROWS, dataHTML } from './data';
-import { buildReport, modelHTML } from './modelView';
-import { inputsHTML, loadInputs, makePlan, planHTML, readForm, saveInputs } from './planView';
+import { modelHTML } from './modelView';
+import type { ReportSummary } from './model/summary';
+import { inputsHTML, loadInputs, planHTML, readForm, saveInputs } from './planView';
 import type { Plan } from './plan/optimiser';
 import { driveCatalogue } from './planView';
 import { vaultHTML, type VaultState } from './vaultView';
@@ -29,7 +30,20 @@ let planResult: Plan | null = null;
 let planPending = false;
 // ?demo=ridge forces the failed ridge model, to show time-of-day ordering. Bannered, never default.
 const demoRidge = new URLSearchParams(location.search).get('demo') === 'ridge';
-let report: ReturnType<typeof buildReport> | null = null;
+let report: ReportSummary | null = null;
+let workerError = '';
+let planId = 0;
+let timings: { report?: number; plan?: number } = {};
+const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+let reportRequested = false;
+worker.onmessage = (ev: MessageEvent) => {
+  const m = ev.data as { type: string; report?: ReportSummary; plan?: Plan; id?: number; ms?: number; message?: string };
+  if (m.type === 'report') { report = m.report!; timings.report = m.ms; runPlanIfPending(); render(); }
+  else if (m.type === 'plan' && m.id === planId) {
+    planResult = m.plan!; timings.plan = m.ms; render();
+    document.querySelector('[data-testid="plan-kpis"]')?.scrollIntoView({ block: 'start' });
+  } else if (m.type === 'error') { workerError = m.message ?? 'Model error'; render(); }
+};
 let dataSeason = Math.max(...ROWS.map((r) => r.season));
 
 // ---- Location vault. The key lives only in this closure variable. ----
@@ -129,7 +143,9 @@ function render(): void {
     </nav>
     <main>
       ${tab === 'today' ? planHTML(planInputs, prefs, report, planResult, demoRidge, names()) + inputsHTML(planInputs, ROWS) : tab === 'drives' ? vaultHTML(vault, DRIVES) : tab === 'calendar' ? calendarHTML(cal, prefs, today) : tab === 'data' ? dataHTML(ROWS, dataSeason) : modelHTML(report)}
-      <section class="card"><h2>Device</h2><p>Storage: <span data-testid="persist">${persistText}</span></p></section>
+      ${workerError ? `<p class="fail" role="alert">${workerError}</p>` : ''}
+      <section class="card"><h2>Device</h2><p>Storage: <span data-testid="persist">${persistText}</span></p>
+      ${timings.report !== undefined ? `<p class="muted small" data-testid="timings">Model fit ${(timings.report / 1000).toFixed(1)} s${timings.plan !== undefined ? `, last plan ${(timings.plan / 1000).toFixed(1)} s` : ''} (background).</p>` : ''}</section>
     </main>`;
   updateNet();
 }
@@ -172,16 +188,17 @@ function updateNet(): void {
   el.dataset.state = navigator.onLine ? 'on' : 'off';
 }
 
-// Fitting takes ~1 s on a laptop; defer so the screen paints first.
+// Fitting and planning run in the worker; the screen stays responsive.
 function ensureReport(): void {
   if (report) { runPlanIfPending(); return; }
-  setTimeout(() => { report = buildReport(ROWS); runPlanIfPending(); render(); }, 30);
+  if (!reportRequested) { reportRequested = true; worker.postMessage({ type: 'report' }); }
 }
 
 function runPlanIfPending(): void {
   if (!planPending || !report) return;
   planPending = false;
-  setTimeout(() => { planResult = makePlan(ROWS, demoRidge ? { ...report!, inUse: report!.fit } : report!, planInputs); render(); document.querySelector('[data-testid="plan-kpis"]')?.scrollIntoView({ block: 'start' }); }, 10);
+  planId++;
+  worker.postMessage({ type: 'plan', id: planId, inputs: planInputs, forceRidge: demoRidge });
 }
 
 render();

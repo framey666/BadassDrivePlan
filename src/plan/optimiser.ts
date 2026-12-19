@@ -13,7 +13,7 @@ export interface Conditions {
 /** Day-level share of flushed birds that are shot: Beta(a, b), fitted from history. */
 export interface ShotRatio { a: number; b: number }
 
-export interface PlanOptions { holdBack?: { minP: number }; target: number; minRest?: number; sims?: number; seed?: number; timeAware: boolean; afternoonCover?: Partial<Record<Cover, number>> }
+export interface PlanOptions { dayVar?: number; ensemble?: Model[]; holdBack?: { minP: number }; target: number; minRest?: number; sims?: number; seed?: number; timeAware: boolean; afternoonCover?: Partial<Record<Cover, number>> }
 
 export interface Placement { slot: number; time: string; drive: DriveInput; pred: Prediction; range: [number, number]; reasons: string[] }
 export interface Excluded { drive: DriveInput; reason: string }
@@ -51,11 +51,13 @@ function normalSf(z: number): number {
 }
 
 /** Normal approximation to P(bag ≥ target), used to screen candidate plans. */
-export function approxP(preds: Prediction[], sr: ShotRatio, target: number): { p: number; mean: number; sd: number } {
+export function approxP(preds: Prediction[], sr: ShotRatio, target: number, dayVar = 0): { p: number; mean: number; sd: number } {
   const m = sr.a / (sr.a + sr.b), varR = (sr.a * sr.b) / ((sr.a + sr.b) ** 2 * (sr.a + sr.b + 1));
   const M = preds.reduce((s, p) => s + p.mu, 0), V = preds.reduce((s, p) => s + p.mu + p.mu ** 2 / p.theta, 0);
   const ER2 = varR + m * m;
-  const variance = (m - ER2) * M + ER2 * V + varR * M * M;
+  // Day multiplier G (mean 1, var dayVar) scales every mean: adds dayVar·M² to Var(ΣF).
+  const VF = V * (1 + dayVar) + dayVar * M * M;
+  const variance = (m - ER2) * M + ER2 * VF + varR * M * M;
   const sd = Math.sqrt(variance);
   return { p: normalSf((target - 0.5 - m * M) / sd), mean: m * M, sd };
 }
@@ -79,6 +81,33 @@ export function simulateBag(preds: Prediction[], sr: ShotRatio, sims: number, se
     out[s] = bag;
   }
   return out;
+}
+
+/** Monte Carlo over an ensemble: each simulated day draws one plausible model (parameter uncertainty). */
+export function simulateBagMixture(predSets: Prediction[][], sr: ShotRatio, sims: number, seed: number, dayVar = 0): number[] {
+  const r = mulberry32(seed);
+  const out = new Array<number>(sims);
+  for (let s = 0; s < sims; s++) {
+    const preds = predSets[Math.floor(r() * predSets.length)]!;
+    const ratio = beta(r, sr.a, sr.b);
+    // Shared day multiplier, mean 1, variance dayVar (gamma).
+    const g = dayVar > 1e-9 ? gamma(r, 1 / dayVar) * dayVar : 1;
+    let bag = 0;
+    for (const p of preds) bag += fastBinomial(r, negBin(r, p.mu * g, p.theta), ratio);
+    out[s] = bag;
+  }
+  return out;
+}
+
+/** 80% range of one drive's flush under the ensemble (parameter + count noise). */
+function mixtureRange(preds: Prediction[], seed: number, dayVar = 0, n = 4000): [number, number] {
+  const r = mulberry32(seed);
+  const xs = Array.from({ length: n }, () => {
+    const p = preds[Math.floor(r() * preds.length)]!;
+    const g = dayVar > 1e-9 ? gamma(r, 1 / dayVar) * dayVar : 1;
+    return negBin(r, p.mu * g, p.theta);
+  }).sort((a, b) => a - b);
+  return [xs[Math.floor(0.1 * n)]!, xs[Math.floor(0.9 * n)]!];
 }
 
 function combinations<T>(xs: T[], k: number): T[][] {
@@ -118,13 +147,23 @@ export function plan(drives: DriveInput[], c: Conditions, model: Model, sr: Shot
     for (const am of morningSets) {
       const order = [...am, ...set.filter((d) => !am.includes(d))];
       const preds = order.map((d, i) => pred(d, i));
-      const a = approxP(preds, sr, opts.target);
+      const a = approxP(preds, sr, opts.target, opts.dayVar ?? 0);
       cands.push({ order, preds, score: a.p + 1e-9 * a.mean });
     }
   }
   cands.sort((x, y) => y.score - x.score);
+  const ens = opts.ensemble ?? [];
+  const ensCache = new Map<string, Prediction>();
+  const ensPred = (b: number, d: DriveInput, slot: number) => {
+    const key = `${b}|${d.id}|${slot >= MORNING_SLOTS ? 'pm' : 'am'}`;
+    let p = ensCache.get(key);
+    if (!p) { p = ens[b]!.predict(features(d, c, slot)); ensCache.set(key, p); }
+    return p;
+  };
   const mc = (cd: Cand) => {
-    const bags = simulateBag(cd.preds, sr, sims, seed);
+    const bags = ens.length || opts.dayVar
+      ? simulateBagMixture(ens.length ? ens.map((_, b) => cd.order.map((d, i) => ensPred(b, d, i))) : [cd.preds], sr, sims, seed, opts.dayVar ?? 0)
+      : simulateBag(cd.preds, sr, sims, seed);
     const p = bags.filter((b) => b >= opts.target).length / sims;
     const mean = bags.reduce((a, b) => a + b, 0) / sims;
     const sd = Math.sqrt(bags.reduce((a, b) => a + (b - mean) ** 2, 0) / sims);
@@ -175,7 +214,7 @@ export function plan(drives: DriveInput[], c: Conditions, model: Model, sr: Shot
     if (p.mu === maxMu) reasons.push('highest expected flush');
     else if (cv(p) === minCv) reasons.push('most reliable');
     reasons.push(`rested ${d.rest} days`);
-    return { slot: i + 1, time: SLOT_TIMES[i]!, drive: d, pred: p, range: interval(p), reasons: reasons.slice(0, 2) };
+    return { slot: i + 1, time: SLOT_TIMES[i]!, drive: d, pred: p, range: ens.length || opts.dayVar ? mixtureRange(ens.length ? ens.map((_, b) => ensPred(b, d, i)) : [p], seed + i, opts.dayVar ?? 0) : interval(p), reasons: reasons.slice(0, 2) };
   });
   const sorted = [...best.bags].sort((a, b) => a - b);
   return {

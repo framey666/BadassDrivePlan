@@ -1,6 +1,7 @@
 import type { Row, WindDir, Strength, Rain, Cover } from './synth/generate';
 import { WIND_DIRS } from './model/wind';
-import type { PipelineResult } from './model/pipeline';
+import type { ReportSummary } from './model/summary';
+import type { Model } from './model/types';
 import { fitShotRatio, plan, type Plan, type DriveInput } from './plan/optimiser';
 import { checkDay, seasonOf, type ShootPrefs } from './rules/rules';
 import { fmt } from './calendar';
@@ -54,11 +55,10 @@ export function shotRatio(rows: Row[]) {
   return fitShotRatio([...days.values()]);
 }
 
-export function makePlan(rows: Row[], report: PipelineResult, inp: PlanInputs): Plan {
+export function makePlan(rows: Row[], model: Model, inp: PlanInputs, ensemble: Model[] = [], dayVar = 0): Plan {
   const drives: DriveInput[] = driveCatalogue(rows).map((d) => ({ ...d, available: inp.drives[d.id]?.available ?? true, rest: inp.drives[d.id]?.rest ?? 21 }));
-  const model = report.inUse;
   return plan(drives, { date: inp.date, season: seasonOf(inp.date), wind_dir: inp.wind_dir, wind_strength: inp.wind_strength, temp_c: inp.temp_c, rain: inp.rain, beaters: inp.beaters },
-    model, shotRatio(rows), { target: inp.target, timeAware: !!model.timeAware, sims: 20000, seed: 7, ...(inp.holdBack > 0 ? { holdBack: { minP: inp.holdBack } } : {}) });
+    model, shotRatio(rows), { ensemble, dayVar, target: inp.target, timeAware: !!model.timeAware, sims: 20000, seed: 7, ...(inp.holdBack > 0 ? { holdBack: { minP: inp.holdBack } } : {}) });
 }
 
 const opt = <T extends string>(vals: readonly T[], cur: T, label: (v: T) => string = (v) => v) =>
@@ -103,7 +103,7 @@ export function readForm(form: HTMLFormElement, prev: PlanInputs): PlanInputs {
   };
 }
 
-export function planHTML(inp: PlanInputs, prefs: ShootPrefs, report: PipelineResult | null, p: Plan | null, forced = false, names: Record<string, string> = {}): string {
+export function planHTML(inp: PlanInputs, prefs: ShootPrefs, report: ReportSummary | null, p: Plan | null, forced = false, names: Record<string, string> = {}): string {
   const nm = (id: string) => (names[id] ? ` ${escName(names[id]!)}` : '');
   const day = checkDay(inp.date, prefs);
   if (day.status !== 'open') {
@@ -128,7 +128,7 @@ export function planHTML(inp: PlanInputs, prefs: ShootPrefs, report: PipelineRes
     <ol class="order" data-testid="plan-order">
     ${p.placements.map((x, i) => `${i === 3 ? '<li class="lunch">Lunch 12:00–13:00</li>' : ''}<li><span class="num">${x.slot}</span><span class="dname">${x.drive.id}${nm(x.drive.id)} · ${x.drive.cover} · ${x.time}</span><span class="exp">${Math.round(x.pred.mu)}</span><span class="why">${x.reasons.join(', ')}</span><span class="rng">${x.range[0]}–${x.range[1]}</span></li>`).join('')}
     </ol>
-    <p class="muted small">Birds flushed: expected, and 80% range. Bag uses the shot share seen on past days, which varies by team.</p>
+    <p class="muted small">Birds flushed: expected, and 80% range. Ranges allow for count noise, uncertainty in the model's estimates, and conditions that move all drives together on a day. Bag uses the shot share seen on past days.</p>
   </section>
   <section class="card"><h2>Not used today</h2>
     <ul class="plain small" data-testid="plan-excluded">${p.excluded.map((e) => `<li>${e.drive.id}${nm(e.drive.id)}: ${e.reason}</li>`).join('') || '<li>None</li>'}</ul>
