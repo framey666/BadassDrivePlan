@@ -1,0 +1,18 @@
+{
+  "jurisdiction": "Scotland",
+  "species": "Pheasant (Phasianus colchicus)",
+  "checked_on": "2026-12-19",
+  "revised_to": "2026-12-19",
+  "source": {
+    "title": "Wildlife and Countryside Act 1981",
+    "url": "https://www.legislation.gov.uk/ukpga/1981/69/section/2",
+    "extent": "Scotland version of section 2; Schedule 2"
+  },
+  "close_season": { "from": "02-02", "to": "09-30", "cite": "s.2(4)(ba)" },
+  "sunday_christmas_ban": {
+    "applies": false,
+    "cite": "s.2(3); Sch. 2 Pt IA (pheasant not listed)"
+  },
+  "permission_required": { "cite": "s.2(1A)" },
+  "stale_after_days": 365
+}

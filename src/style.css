@@ -10,10 +10,29 @@ body { margin: 0; background: var(--bg); color: var(--fg);
 .bar { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; }
 h1 { font-size: 1.4rem; margin: 0; }
 h2 { font-size: 1.1rem; margin: 0 0 8px; }
-main { padding: 0 16px 24px; display: grid; gap: 12px; }
-.card { background: var(--card); border-radius: 12px; padding: 14px 16px; }
+main { padding: 0 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.card { background: var(--card); border-radius: 12px; padding: 14px 16px; overflow-wrap: anywhere; }
 .muted { color: var(--muted); margin: 0; }
 .notice { margin: 0 16px 12px; font-size: .85rem; color: var(--muted); }
 .warn { margin: 0 16px 12px; padding: 10px 12px; border-radius: 10px; background: #4a3a14; color: var(--warn); }
 .pill { font-size: .8rem; padding: 4px 10px; border-radius: 999px; background: #3a4a3a; }
 .pill[data-state="off"] { background: #4a2a24; color: var(--bad); }
+.small { font-size: .85rem; }
+.warn-text { color: var(--warn); }
+.calhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.calhead h2 { margin: 0; }
+.nav { font-size: 1.6rem; width: 48px; height: 44px; border: 0; border-radius: 10px; background: #3a4a3a; color: var(--fg); }
+.nav:disabled { opacity: .3; }
+.dow, .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.dow span { font-size: .75rem; color: var(--muted); }
+.cell { min-height: 44px; min-width: 0; padding: 0; border: 0; border-radius: 8px; font: inherit; font-size: .95rem; color: var(--fg); background: transparent; }
+.cell.open { background: #3f6b3f; }
+.cell.no-shoot { background: #4a4430; color: #d8cfa8; }
+.cell.closed { background: #2a2a2a; color: #777; text-decoration: line-through; }
+.cell.today { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cell.sel { box-shadow: inset 0 0 0 3px #fff; }
+.legend { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; font-size: .8rem; color: var(--muted); margin: 10px 0 4px; }
+.key { display: inline-block; width: 14px; height: 14px; border-radius: 3px; }
+.key.open { background: #3f6b3f; } .key.no-shoot { background: #4a4430; } .key.closed { background: #2a2a2a; }
+.toggle { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+.toggle input { width: 22px; height: 22px; }
