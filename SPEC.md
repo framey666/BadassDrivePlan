@@ -1,0 +1,111 @@
+# Drive Planner — Specification v0.1 (draft for approval)
+
+Offline-first mobile web app for a Scottish pheasant shoot. Given a date and a manually entered forecast, it predicts birds flushed per drive, with an 80% range, and recommends a drive order that hits a target bag with the least risk, giving reasons. **This is not a safety tool.** All data shipped with the app is **synthetic**.
+
+## 1. Users and context
+| Item | Decision |
+|---|---|
+| Primary user | Shoot captain, on the morning, in poor or no signal |
+| Main screen | One screen, large text: drive order, then predictions with ranges, reasons one tap away |
+| Forecast | Manual entry: wind direction (8 sectors), wind strength (calm/moderate/strong), temperature °C, rain (none/light/heavy). Target under 30 s. |
+| Network | None needed after first load. No telemetry, no third-party calls. |
+| Phones | iPhone and Android. Installing to the home screen is **required on iOS**, because Safari can evict storage after about 7 days unused. The app also requests persistent storage and nags if no backup has been exported for 14 days. |
+| Hosting | Static HTTPS (e.g. GitHub Pages). The app holds no secrets and the data never leaves the phone. |
+
+## 2. Data model
+One row per drive per shoot day: `drive_id, date, start_time, wind_dir, wind_strength, temp_c, rain, cover_type, days_since_last_shot, beaters, released, birds_flushed, birds_shot, is_synthetic`.
+
+`released` is per drive per season, and `cover_type` is one of kale, maize or woodland. Every synthetic row has `is_synthetic=true`, and the UI shows a persistent "SYNTHETIC DATA" banner while any synthetic rows are loaded.
+
+## 3. Synthetic data (3 seasons)
+There are 10 drives, 5 drives per day, and 20 legal shoot days per season (October–January), giving about 100 drive-days a season. Beaters number 8–20, and releases are 400–1,200 per drive. Fixed seed. The true parameters are stored in `synthetic/truth.json`.
+
+| Hidden pattern | True effect |
+|---|---|
+| Wind | Each drive has a favoured sector: +20% when the wind is in it, −15% when opposite |
+| Rest | Saturating effect, levelling off at about 21 days. Under 7 days costs about −25%. |
+| Depletion | Stock is released minus cumulative shot. Flush is about −30% by late January. |
+| Rain | Heavy −15%. Light has no effect. |
+| Cover × season | Kale and maize better early, woodland better late |
+| Beaters | Diminishing returns above about 12 |
+| Temperature | No effect (decoy) |
+| Noise | Negative binomial overdispersion |
+| Season 3 shift | Releases −10% |
+
+## 4. Models and evaluation
+| Item | Decision |
+|---|---|
+| Baseline | Per-drive mean flush, with a negative binomial dispersion fitted to its residuals to give the range |
+| Candidate | Ridge-penalised negative binomial GLM, log link, `log(released)` as an offset-like covariate, fitted in the browser (IRLS) |
+| Tuning | Ridge λ chosen by leave-one-season-out on seasons 1–2 only |
+| Test set | Season 3 only, never used for tuning |
+| Primary metric | Mean NB log score |
+| Secondary metrics | MAE; coverage of the 80% interval |
+| Pass rule | Candidate log score better than baseline, **and** a bootstrap 95% CI for the difference (2,000 resamples by shoot day) excludes 0, **and** coverage between 75% and 85% |
+| On fail | App shows "Model does not beat per-drive average on held-out season. Using baseline." and predicts with the baseline. |
+| Cross-check | A one-off Python script (statsmodels) must match the JS coefficients to within 1e-3 on the synthetic data |
+| Recovery check | Report the fitted effects against `truth.json`. A non-zero temperature effect is reported as a failure of the model. |
+
+## 5. Drive order
+**Objective:** maximise P(total flush × shot ratio ≥ target bag) using Monte Carlo draws from each drive's predictive distribution. Ties are broken by lower variance.
+
+**Hard constraints (all editable):**
+- drives available that day
+- minimum rest of 7 days
+- lunch after drive 3
+
+**Reasons:** each placement gets the top two contributing factors, for example "wind favourable (SW)" or "rested 18 days".
+
+## 6. Legal shooting days (verified 19 Dec 2026)
+Source: Wildlife and Countryside Act 1981, s.2 (Scotland version) and Sch. 2, on legislation.gov.uk, revised to 19 Dec 2026.
+
+| Rule | Verified position |
+|---|---|
+| Pheasant close season, Scotland | 2 Feb – 30 Sep (s.2(4)(ba)). Open season is **1 Oct – 1 Feb inclusive**. |
+| Sunday / Christmas Day | The ban in s.2(3) applies only to birds in Sch. 2 Part IA (wildfowl, waders, woodcock, snipe). Pheasant is **not** in Part IA, so there is **no statutory ban** on shooting pheasant on Sundays or Christmas Day in Scotland. |
+| Right or permission | Shooting is lawful only with a legal right or permission (s.2(1A)). Recorded in the app as a pre-season checkbox, not checked by the app. |
+| Section 16AA licence | Applies to red grouse only (Part 1B). Not relevant to pheasant. |
+| Variable risks | Special protection orders (s.2(6)) and any future amendments. The app shows the date the rules were last checked and warns when that is more than 12 months ago. |
+
+App behaviour: dates outside 1 Oct – 1 Feb are blocked. Sundays and Christmas Day are legal, but the shoot can mark them as no-shoot days (on by default, because of local custom). Rules live in `rules.json` with source URL, the subsection cited and date checked. The synthetic data uses Monday–Saturday only.
+
+## 7. Privacy and encryption
+| Item | Decision |
+|---|---|
+| Encrypted | Drive names, grid references or coordinates, pegs, pen sites, free-text notes |
+| Plain | Counts, weather and dates, keyed by drive code (D1–D10) |
+| Crypto | WebCrypto AES-GCM-256 with a fresh 96-bit IV per record; key from PBKDF2-SHA-256 at 600k iterations, per-install salt |
+| Key handling | In memory only. Wiped when the app locks or after 5 minutes idle. |
+| Recovery | None, by design. Encrypted backup can be exported. |
+| Threat model | Lost or stolen phone, shared device. Out of scope: forensic or targeted attackers, and a compromised browser. |
+
+```mermaid
+flowchart LR
+  U[Captain] -->|manual forecast| UI[PWA UI]
+  UI --> M[Model + optimiser<br/>in browser]
+  UI -->|passphrase| K[Key in memory]
+  K --> E[AES-GCM]
+  E --> DB[(IndexedDB<br/>encrypted locations)]
+  M --> DB2[(IndexedDB<br/>counts, weather)]
+  subgraph Device trust boundary
+    UI; M; K; E; DB; DB2
+  end
+```
+
+## 8. Stack
+Vite + TypeScript PWA with a service worker and IndexedDB. Tests use Vitest (units, statistics, crypto) and Playwright (mobile viewport, offline mode). Python is used only for the cross-check script.
+
+## 9. Increments (each one ends with tests passing and a demo)
+| # | Increment | Demo |
+|---|---|---|
+| 1 | Scaffold, PWA shell, offline load | App loads in airplane mode |
+| 2 | Legal-day rules (`rules.json`, sourced) | Calendar shows legal and blocked days |
+| 3 | Synthetic generator plus `truth.json` | Summary tables per season |
+| 4 | Baseline and evaluation harness | Season 3 scores for the baseline |
+| 5 | Ridge NB model, LOSO tuning, Python cross-check | Pass/fail verdict against the baseline, with CI |
+| 6 | Drive-order optimiser plus reasons | Recommended order for a sample morning |
+| 7 | Encryption and lock screen | Locations unreadable in IndexedDB |
+| 8 | Captain's morning UI polish | Full flow on a phone viewport |
+
+## 10. Out of scope (v1)
+Forecast fetching, multi-user sync, real data import and accounts.
