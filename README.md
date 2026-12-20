@@ -42,5 +42,10 @@ The app shows drives on offline Ordnance Survey maps (OS VectorMap District rast
   and import the file in **Locations → Your map**. It is re-encrypted with the vault passphrase and only decrypted while unlocked.
 - Map data: Contains OS data © Crown copyright and database right 2026, used under the [Open Government Licence](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
 
+## Contributing
+- The repo is public. **Never commit real shoot data:** real map packs (`.dpmap`), vault backups, OS downloads or real grid references. `.gitignore` blocks the usual file names; check `git status` before committing anyway.
+- Run `npm test` and `npm run e2e` before opening a pull request.
+- Code: MIT (see `LICENSE`). Map data: OS OpenData, Open Government Licence.
+
 ## Layout
 `src/rules` legal days · `src/synth` synthetic generator and hidden truth · `src/model` baselines, ridge NB, evaluation, day effect · `src/plan` optimiser · `src/crypto` vault · `src/maps` grid references, map packs, Leaflet map · `src/worker.ts` off-thread fitting and planning · `scripts/` offline evaluation and cross-checks.
