@@ -5,3 +5,11 @@ playwright-report
 demo/*.png
 crosscheck/cases.json
 crosscheck/vault-sample.json
+
+# Never commit real shoot data (repo is public)
+*.dpmap
+!tests/fixtures/test-pack.dpmap
+drive-planner-backup-*.json
+*.zip
+vmdras_*
+crosscheck/
