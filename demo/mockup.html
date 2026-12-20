@@ -1,0 +1,87 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drive Planner mock-up</title><style>:root {
+  --bg: #1f2a1f; --fg: #f3eedf; --muted: #b9b39f; --card: #2b382b;
+  --accent: #e8dcb5; --warn: #f2b84b; --bad: #e06c5a;
+  color-scheme: dark;
+  font: 18px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.bar { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; }
+h1 { font-size: 1.4rem; margin: 0; }
+h2 { font-size: 1.1rem; margin: 0 0 8px; }
+main { padding: 0 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.card { background: var(--card); border-radius: 12px; padding: 14px 16px; overflow-wrap: anywhere; }
+.muted { color: var(--muted); margin: 0; }
+.notice { margin: 0 16px 12px; font-size: .85rem; color: var(--muted); }
+.warn { margin: 0 16px 12px; padding: 10px 12px; border-radius: 10px; background: #4a3a14; color: var(--warn); }
+.pill { font-size: .8rem; padding: 4px 10px; border-radius: 999px; background: #3a4a3a; }
+.pill[data-state="off"] { background: #4a2a24; color: var(--bad); }
+.small { font-size: .85rem; }
+.warn-text { color: var(--warn); }
+.calhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.calhead h2 { margin: 0; }
+.nav { font-size: 1.6rem; width: 48px; height: 44px; border: 0; border-radius: 10px; background: #3a4a3a; color: var(--fg); }
+.nav:disabled { opacity: .3; }
+.dow, .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.dow span { font-size: .75rem; color: var(--muted); }
+.cell { min-height: 44px; min-width: 0; padding: 0; border: 0; border-radius: 8px; font: inherit; font-size: .95rem; color: var(--fg); background: transparent; }
+.cell.open { background: #3f6b3f; }
+.cell.no-shoot { background: #4a4430; color: #d8cfa8; }
+.cell.closed { background: #2a2a2a; color: #777; text-decoration: line-through; }
+.cell.today { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cell.sel { box-shadow: inset 0 0 0 3px #fff; }
+.legend { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; font-size: .8rem; color: var(--muted); margin: 10px 0 4px; }
+.key { display: inline-block; width: 14px; height: 14px; border-radius: 3px; }
+.key.open { background: #3f6b3f; } .key.no-shoot { background: #4a4430; } .key.closed { background: #2a2a2a; }
+.toggle { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+.toggle input { width: 22px; height: 22px; }
+.synth { margin: 0; padding: 8px 16px; background: #6b2a1f; color: #ffe2d6; font-weight: 600; font-size: .85rem; letter-spacing: .02em; }
+.tabs { display: flex; gap: 8px; padding: 0 16px 12px; }
+.tabs button, .seg button { flex: 1; min-height: 44px; border: 0; border-radius: 10px; background: #2b382b; color: var(--muted); font: inherit; }
+.tabs button[aria-current="page"], .seg button[aria-pressed="true"] { background: var(--accent); color: #1f2a1f; font-weight: 600; }
+.seg { display: flex; gap: 6px; margin-bottom: 12px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 3px; text-align: right; border-bottom: 1px solid #3a4a3a; white-space: nowrap; }
+th:first-child, td:first-child, [data-testid="drive-table"] th:nth-child(2), [data-testid="drive-table"] td:nth-child(2) { text-align: left; }
+th { color: var(--muted); font-weight: 500; }
+.tag { font-size: .7rem; padding: 1px 6px; border-radius: 6px; background: var(--warn); color: #1f2a1f; }
+.pct { font-size: .75rem; color: var(--muted); }
+
+.mock { margin: 0; padding: 6px 16px; background: #24465f; color: #d9ecff; font-size: .8rem; font-weight: 600; }
+.big { font-size: 2.2rem; font-weight: 700; margin: 0; line-height: 1.1; }
+.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.kpi { background: #223022; border-radius: 10px; padding: 10px 12px; }
+.kpi .lab { font-size: .75rem; color: var(--muted); }
+.order { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.order li { background: #223022; border-radius: 10px; padding: 10px 12px; display: grid; grid-template-columns: 34px 1fr auto; gap: 2px 10px; align-items: center; }
+.num { grid-row: span 2; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #1f2a1f; display: grid; place-items: center; font-weight: 700; }
+.dname { font-weight: 600; } .exp { text-align: right; font-weight: 700; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.why { font-size: .8rem; color: var(--muted); } .rng { text-align: right; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar { position: relative; } .lunch { text-align: center; font-size: .75rem; color: var(--muted); }
+.fail { background: #4a3a14; color: var(--warn); border-radius: 10px; padding: 10px 12px; font-size: .85rem; margin: 0; }
+.wx { display: flex; flex-wrap: wrap; gap: 6px; } .chip { background: #3a4a3a; border-radius: 999px; padding: 4px 10px; font-size: .85rem; }
+</style></head><body>
+<p class="mock">MOCK-UP: planner screen not built yet (increments 6 and 8)</p>
+<p class="synth">SYNTHETIC DATA: generated for testing, not real shoot records</p>
+<header class="bar"><h1>Drive Planner</h1><span class="pill" data-state="off">Offline</span></header>
+<p class="notice">Not a safety tool. Planning aid only.</p>
+<main>
+<section class="card"><h2>Sat 9 Jan 2027 · legal shooting day</h2>
+<div class="wx"><span class="chip">Wind SW, moderate</span><span class="chip">4 °C</span><span class="chip">Light rain</span><span class="chip">14 beaters</span></div></section>
+<p class="fail">Model does not beat the baseline on the held-out season. Using baseline: weather and rest do not change these forecasts.</p>
+<section class="card"><div class="kpis">
+<div class="kpi"><div class="lab">Target bag</div><p class="big">150</p></div>
+<div class="kpi"><div class="lab">Chance of reaching it</div><p class="big">92%</p></div>
+<div class="kpi"><div class="lab">Expected bag</div><p class="big">199</p></div>
+<div class="kpi"><div class="lab">Expected flushed</div><p class="big">585</p></div>
+</div></section>
+<section class="card"><h2>Recommended order</h2><ol class="order">
+<li><span class="num">1</span><span class="dname">D8 · woodland · 09:30</span><span class="exp">163</span><span class="why">most reliable drive, rested 12 days</span><span class="rng">90–245</span></li><li><span class="num">2</span><span class="dname">D10 · woodland · 10:20</span><span class="exp">123</span><span class="why">steady output, rested 19 days</span><span class="rng">68–185</span></li><li><span class="num">3</span><span class="dname">D2 · kale · 11:10</span><span class="exp">106</span><span class="why">steady output, rested 9 days</span><span class="rng">58–161</span></li><div class="lunch">Lunch 12:00–13:00</div><li><span class="num">4</span><span class="dname">D4 · maize · 13:00</span><span class="exp">105</span><span class="why">steady output, rested 14 days</span><span class="rng">58–159</span></li><li><span class="num">5</span><span class="dname">D1 · kale · 13:50</span><span class="exp">88</span><span class="why">steady output, rested 21 days</span><span class="rng">48–134</span></li>
+</ol><p class="muted small">Birds flushed: expected, and 80% range. Bag assumes 34% of flushed birds shot.</p></section>
+<section class="card"><h2>Not used today</h2>
+<p class="small">D3: rested 5 days (minimum 7)</p>
+<p class="small muted">D5, D6, D7, D9: lower chance of reaching target.</p></section>
+</main></body></html>
