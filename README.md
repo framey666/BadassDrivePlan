@@ -1,4 +1,4 @@
-# Drive Planner (proof of concept)
+# BadassDrivePlan: Drive Planner (proof of concept)
 
 Offline-first mobile web app for a Scottish pheasant shoot. Predicts birds flushed per drive with a range and recommends the day's drives. **Synthetic data only. Not a safety tool.** See `SPEC.md` for the agreed specification and its amendments.
 
@@ -34,5 +34,13 @@ Browser tests run in Chromium with phone profiles, not in Safari. Before a field
 | Put app away while unlocked, reopen | Locked; app-switcher thumbnail shows no drive names |
 | Leave a week, reopen (iPhone, installed) | Vault and inputs still present |
 
+## Maps
+The app shows drives on offline Ordnance Survey maps (OS VectorMap District raster, OS OpenData).
+- **Sample map:** `public/maps/demo` is a public area (Achray Forest, Queen Elizabeth Forest Park) with fictional drive positions for the synthetic data.
+- **Your own ground:** download the OS VectorMap District *GeoTIFF Full Colour* zip for your 100 km square from the OS Data Hub, then
+  `python3 scripts/make_map_pack.py --zip vmdras_xx.zip --bbox E0 N0 E1 N1 --name "My shoot" --encrypt --out myshoot.dpmap`
+  and import the file in **Locations → Your map**. It is re-encrypted with the vault passphrase and only decrypted while unlocked.
+- Map data: Contains OS data © Crown copyright and database right 2026, used under the [Open Government Licence](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+
 ## Layout
-`src/rules` legal days · `src/synth` synthetic generator and hidden truth · `src/model` baselines, ridge NB, evaluation, day effect · `src/plan` optimiser · `src/crypto` vault · `src/worker.ts` off-thread fitting and planning · `scripts/` offline evaluation and cross-checks.
+`src/rules` legal days · `src/synth` synthetic generator and hidden truth · `src/model` baselines, ridge NB, evaluation, day effect · `src/plan` optimiser · `src/crypto` vault · `src/maps` grid references, map packs, Leaflet map · `src/worker.ts` off-thread fitting and planning · `scripts/` offline evaluation and cross-checks.

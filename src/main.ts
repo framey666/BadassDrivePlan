@@ -19,9 +19,15 @@ import type { Plan } from './plan/optimiser';
 import { driveCatalogue } from './planView';
 import { vaultHTML, type VaultState } from './vaultView';
 import { EMPTY_LOCATION, WrongPassphrase, createVault, open, passphraseProblem, seal, strengthHint, unlockVault, type DriveLocation } from './crypto/vault';
-import { allSealed, getMeta, openDb, putMeta, putSealed, replaceAll } from './crypto/store';
+import { allSealed, deleteSealed, getMeta, openDb, putMeta, putSealed, replaceAll } from './crypto/store';
 import { makeBackup, verifyBackup } from './crypto/backup';
 import { IdleLock } from './crypto/lock';
+import { MapHost, type Pin } from './maps/mapView';
+import { loadDemoPack, openPackFile, packFromData, type MapPack, type PackData } from './maps/pack';
+import { formatGridRef } from './maps/gridref';
+const MAP_ID = '__map__';
+import { DEMO_SITES } from './maps/demoSites';
+import { parseGridRef } from './maps/gridref';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const embedded = isEmbedded();
@@ -79,6 +85,59 @@ worker.onmessage = (ev: MessageEvent) => {
 };
 let dataSeason = Math.max(...ROWS.map((r) => r.season));
 
+// ---- Maps: a public sample pack (synthetic positions), or the shoot's own encrypted pack when unlocked ----
+const mapHost = new MapHost();
+let demoPack: MapPack | null = null;
+let ownPack: MapPack | null = null;   // decrypted from the vault while unlocked
+let mapFittedFor = '';
+loadDemoPack().then((p) => { demoPack = p; render(); }).catch(() => { /* sample map missing: no map */ });
+
+/** Position of a drive on the map in use: the vault's (pos or grid ref) with the own pack, the sample otherwise. */
+function sitePos(id: string): { e: number; n: number } | null {
+  const l = vault.locations[id];
+  const own = l?.pos ?? (l?.grid_ref ? parseGridRef(l.grid_ref) : null);
+  if (own) return own;
+  return ownPack ? null : DEMO_SITES[id] ?? null;
+}
+
+/** A tap on the map while placing a drive: store its position (and grid reference), encrypted. */
+async function placeDrive(id: string, e: number, n: number): Promise<void> {
+  if (!vaultKey) return;
+  const cur = { ...EMPTY_LOCATION, ...(vault.locations[id] ?? {}) };
+  const loc: DriveLocation = { ...cur, pos: { e, n }, grid_ref: formatGridRef({ e, n }, 8) };
+  await putSealed(db!, id, await seal(vaultKey, id, loc));
+  vault.locations = { ...vault.locations, [id]: loc };
+  vault.picking = null; vault.message = `${id} placed at ${loc.grid_ref}, encrypted.`; vault.error = '';
+  render();
+}
+
+function updateMap(): void {
+  const pack = ownPack ?? demoPack;
+  mapHost.attach(app);
+  mapHost.setPack(pack);
+  const note = app.querySelector('[data-testid="map-note"]');
+  if (note) note.textContent = !pack ? 'Map not available.' : ownPack
+    ? `${ownPack.name}. Your map, decrypted on this phone. Numbers show the shooting order.`
+    : 'Sample map of public forest (Achray Forest) with fictional drive positions for the synthetic data. Numbers show the shooting order. Import your own map in Locations.';
+  if (!pack) return;
+  const placed = new Map((planResult?.placements ?? []).map((x, i) => [x.drive.id, { i, x }]));
+  const nm = names();
+  const pins: Pin[] = [];
+  for (const d of DRIVES) {
+    const pos = sitePos(d.id);
+    if (!pos) continue;
+    const p = placed.get(d.id);
+    const label = `${d.id}${nm[d.id] ? ' ' + nm[d.id] : ''}`;
+    pins.push(p
+      ? { id: d.id, ...pos, order: p.i + 1, label: `${label} · ${p.x.time}`, detail: `About ${Math.round(p.x.pred.mu)} birds (likely ${p.x.range[0]}–${p.x.range[1]})` }
+      : { id: d.id, ...pos, label, dim: true, detail: 'Not shooting today' });
+  }
+  mapHost.setPicker(tab === 'drives' && vault.picking ? (e, n) => { void placeDrive(vault.picking!, e, n); } : null);
+  const key = `${tab}|${ownPack ? 'own' : 'demo'}|${pins.filter((p) => p.order).map((p) => p.id).join(',')}`;
+  mapHost.setPins(pins, key !== mapFittedFor);
+  mapFittedFor = key;
+}
+
 const TAB_LABEL: Record<Tab, string> = { today: 'Today', drives: 'Locations', calendar: 'Calendar', data: 'Records', model: 'Accuracy' };
 const ico = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const TAB_ICON: Record<Tab, string> = {
@@ -92,12 +151,13 @@ const TAB_ICON: Record<Tab, string> = {
 // ---- Location vault. The key lives only in this closure variable. ----
 let vaultKey: CryptoKey | null = null;
 let db: IDBDatabase | null = null;
-const vault: VaultState = { loaded: false, meta: null, unlocked: false, locations: {}, message: '', error: '', unlockMs: null, busy: false, lastBackup: safeStorage.getItem('dp.lastBackup'), today };
+const vault: VaultState = { loaded: false, meta: null, unlocked: false, locations: {}, message: '', error: '', unlockMs: null, busy: false, lastBackup: safeStorage.getItem('dp.lastBackup'), today, ownMap: null, picking: null };
 const idle = new IdleLock(5 * 60_000, () => lockVault('Locked after 5 minutes idle.'));
 const DRIVES = driveCatalogue(ROWS);
 
 function lockVault(message = 'Locked.'): void {
   vaultKey = null;
+  ownPack?.dispose(); ownPack = null; vault.ownMap = null; vault.picking = null; mapHost.setPicker(null);
   vault.unlocked = false; vault.locations = {}; vault.unlockMs = null;
   vault.message = message; vault.error = '';
   idle.disarm();
@@ -107,7 +167,9 @@ function lockVault(message = 'Locked.'): void {
 async function loadLocations(key: CryptoKey): Promise<Record<string, DriveLocation>> {
   const sealed = await allSealed(db!);
   const out: Record<string, DriveLocation> = {};
-  for (const [id, s] of Object.entries(sealed)) out[id] = { ...EMPTY_LOCATION, ...(await open<DriveLocation>(key, id, s)) };
+  for (const [id, s] of Object.entries(sealed)) if (!id.startsWith('__')) out[id] = { ...EMPTY_LOCATION, ...(await open<DriveLocation>(key, id, s)) };
+  const m = sealed[MAP_ID];
+  if (m) { const d = await open<PackData>(key, MAP_ID, m); ownPack?.dispose(); ownPack = packFromData(d); vault.ownMap = d.meta.name; }
   return out;
 }
 
@@ -143,6 +205,23 @@ async function vaultAction(act: string, el: HTMLElement): Promise<void> {
       await putSealed(db!, id, await seal(vaultKey, id, loc));
       vault.locations = { ...vault.locations, [id]: loc };
       vault.message = `${id} saved, encrypted.`;
+    } else if (act === 'vault-pick' && vaultKey) {
+      vault.picking = el.dataset.id!;
+      requestAnimationFrame(() => app.querySelector('[data-map-slot]')?.scrollIntoView({ block: 'center' }));
+    } else if (act === 'vault-pick-cancel') {
+      vault.picking = null;
+    } else if (act === 'vault-map-import' && vaultKey) {
+      const f = formOf('vault-map-form')!; const file = (f.elements.namedItem('file') as HTMLInputElement).files?.[0];
+      if (!file) { vault.error = 'Choose a map pack file.'; return; }
+      vault.busy = true; render();
+      const d = await openPackFile(await file.text(), val(f, 'p'));
+      await putSealed(db!, MAP_ID, await seal(vaultKey, MAP_ID, d));
+      ownPack?.dispose(); ownPack = packFromData(d); vault.ownMap = d.meta.name; mapFittedFor = '';
+      vault.message = `Map imported: ${d.meta.name}. Stored encrypted with your vault passphrase.`;
+    } else if (act === 'vault-map-remove' && vaultKey) {
+      await deleteSealed(db!, MAP_ID);
+      ownPack?.dispose(); ownPack = null; vault.ownMap = null; mapFittedFor = '';
+      vault.message = 'Your map was removed from this phone.';
     } else if (act === 'vault-export' && vault.meta) {
       const blob = new Blob([JSON.stringify(makeBackup(vault.meta, await allSealed(db!), today))], { type: 'application/json' });
       const a = document.createElement('a');
@@ -192,6 +271,7 @@ function render(): void {
       ${timings.report !== undefined ? `<p class="muted small" data-testid="timings">Model fit ${(timings.report / 1000).toFixed(1)} s${timings.plan !== undefined ? `, last plan ${(timings.plan / 1000).toFixed(1)} s` : ''} (${inThread ? 'on this screen: background worker not allowed here' : 'background'}).</p>` : ''}</details></section>
     </main>`;
   placeBars(app);
+  updateMap();
   updateNet();
 }
 

@@ -34,3 +34,4 @@ export async function replaceAll(db: IDBDatabase, meta: VaultMeta, records: Reco
   for (const [id, s] of Object.entries(records)) loc.put(s, id);
   await new Promise<void>((res, rej) => { t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
 }
+export const deleteSealed = async (db: IDBDatabase, id: string) => { await req(tx(db, LOC, 'readwrite').delete(id)); };

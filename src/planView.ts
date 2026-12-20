@@ -171,6 +171,11 @@ export function planHTML(inp: PlanInputs, prefs: ShootPrefs, report: ReportSumma
       ${p.placements.map((x, i) => `${i === 3 ? '<li class="lunch">Lunch 12:00–13:00</li>' : ''}${row(x)}`).join('')}
     </ol>
     <p class="muted small">Big number: expected birds flushed. Bar: the likely range (8 days in 10), allowing for weather and luck that move all drives together.</p>
+  </section>
+  <section class="card" data-testid="map-card">
+    <h2>Where you'll be</h2>
+    <div class="mapslot" data-map-slot></div>
+    <p class="small muted" data-testid="map-note"></p>
   </section>`;
 }
 

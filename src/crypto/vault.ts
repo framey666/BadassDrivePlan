@@ -71,5 +71,5 @@ export async function unlockVault(passphrase: string, meta: VaultMeta): Promise<
 }
 
 /** Location details. Everything here is sensitive and only ever stored sealed. */
-export interface DriveLocation { name: string; grid_ref: string; pegs: string; pens: string; notes: string }
+export interface DriveLocation { name: string; grid_ref: string; pegs: string; pens: string; notes: string; pos?: { e: number; n: number } }
 export const EMPTY_LOCATION: DriveLocation = { name: '', grid_ref: '', pegs: '', pens: '', notes: '' };

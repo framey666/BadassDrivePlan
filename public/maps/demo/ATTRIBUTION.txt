@@ -1,0 +1,4 @@
+Contains OS data (c) Crown copyright and database right 2026.
+Source: OS VectorMap District (Full Colour Raster), tile NN50, OS OpenData.
+Licence: Open Government Licence v3.0 https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+Area: Achray Forest, Queen Elizabeth Forest Park (public). Drive positions shown on it are fictional.

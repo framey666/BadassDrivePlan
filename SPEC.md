@@ -128,3 +128,4 @@ Forecast fetching, multi-user sync, real data import and accounts.
 | Drive names on plan when unlocked | Shown. |
 | Backups | Local file only; no cloud storage. |
 | Deferred to production | Argon2id or a stronger KDF, a strength gate, app-switcher snapshot hardening, release signing. |
+| 4 | 20 Dec 2026 | Real maps (option C): offline OS OpenData map packs on the British National Grid. Built-in public sample area (Achray Forest) with fictional drive positions; the shoot's own pack is built with `scripts/make_map_pack.py`, imported encrypted, re-sealed with the vault key, and shown only while unlocked. Drives placed by tapping the map or typing a grid reference. | Online tiles would leak the shoot's area to tile servers and fail offline and in Claude's viewer. |

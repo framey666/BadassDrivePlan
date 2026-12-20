@@ -1,5 +1,6 @@
 import type { DriveLocation, VaultMeta } from './crypto/vault';
 import { MIN_PASSPHRASE } from './crypto/vault';
+import { formatGridRef } from './maps/gridref';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -7,6 +8,7 @@ export interface VaultState {
   loaded: boolean; meta: VaultMeta | null; unlocked: boolean;
   locations: Record<string, DriveLocation>; message: string; error: string; unlockMs: number | null; busy: boolean;
   lastBackup: string | null; today: string;
+  ownMap: string | null; picking: string | null;
 }
 
 /** Backup reminder: never exported, or more than 14 days ago. */
@@ -15,7 +17,8 @@ export function backupOverdue(lastBackup: string | null, today: string): boolean
   return (Date.parse(today) - Date.parse(lastBackup)) / 86_400_000 > 14;
 }
 
-const FIELDS: Array<[keyof DriveLocation, string, string]> = [
+type TextKey = Exclude<keyof DriveLocation, 'pos'>;
+const FIELDS: Array<[TextKey, string, string]> = [
   ['name', 'Drive name', 'text'], ['grid_ref', 'Grid reference or coordinates', 'text'],
   ['pegs', 'Pegs', 'textarea'], ['pens', 'Release pen sites', 'textarea'], ['notes', 'Notes', 'textarea'],
 ];
@@ -52,9 +55,17 @@ export function vaultHTML(v: VaultState, drives: Array<{ id: string; cover: stri
   <section class="card" data-testid="vault-unlocked">
     <div class="calhead"><h2>Drive locations</h2><button type="button" class="nav wide" data-act="vault-lock">Lock</button></div>
     ${v.unlockMs !== null ? `<p class="muted small" data-testid="unlock-time">Unlocked in ${(v.unlockMs / 1000).toFixed(1)} s (600,000 PBKDF2 rounds).</p>` : ''}
+    <div class="field gap">
+      ${v.picking ? `<p class="okline" data-testid="pick-note">Tap the map where ${esc(v.picking)} is. <button type="button" class="linkbtn" data-act="vault-pick-cancel">Cancel</button></p>` : ''}
+      <div class="mapslot" data-map-slot></div>
+      <p class="small muted">${v.ownMap ? `Map: ${esc(v.ownMap)} (yours, encrypted on this phone).` : 'Map: the public sample area. Import your own map below to place drives on your ground.'}</p>
+    </div>
     ${drives.map((d) => {
       const l = v.locations[d.id];
-      return `<details class="locdrive"><summary><span>${d.id}</span> <span class="muted">${l?.name ? esc(l.name) : d.cover}</span></summary>
+      const pos = l?.pos ? formatGridRef(l.pos, 8) : '';
+      return `<details class="locdrive" ${v.picking === d.id ? 'open' : ''}><summary><span>${d.id}</span> <span class="muted">${l?.name ? esc(l.name) : d.cover}</span>${pos ? ' <span class="pct">· on map</span>' : ''}</summary>
+        <div class="posrow"><span class="small" data-testid="pos-${d.id}">${pos ? `On map at ${pos}` : 'Not placed on the map yet'}</span>
+          <button type="button" class="ghost-btn" data-act="vault-pick" data-id="${d.id}">${pos ? 'Move on map' : 'Set on map'}</button></div>
         <form class="form one" data-loc="${d.id}">
           ${FIELDS.map(([k, label, type]) => type === 'textarea'
             ? `<label>${label} <textarea name="${k}" rows="2" maxlength="2000">${esc(l?.[k] ?? '')}</textarea></label>`
@@ -62,6 +73,15 @@ export function vaultHTML(v: VaultState, drives: Array<{ id: string; cover: stri
           <button type="button" class="primary-btn" data-act="vault-save" data-id="${d.id}">Save ${d.id}</button>
         </form></details>`;
     }).join('')}
+  </section>
+  <section class="card" data-testid="map-import">
+    <h2>Your map</h2>
+    ${v.ownMap ? `<p class="small">Using <strong>${esc(v.ownMap)}</strong>.</p><button type="button" class="ghost-btn" data-act="vault-map-remove">Remove my map</button>` : `<p class="small">Make an encrypted map pack of your ground on a computer with <code>scripts/make_map_pack.py</code> (Ordnance Survey open data), then import it here. It is re-encrypted with your vault passphrase and never leaves this phone.</p>`}
+    <form id="vault-map-form" class="form one">
+      <label>Map pack file (.dpmap) <input type="file" name="file" accept=".dpmap,application/json"></label>
+      <label>Map pack passphrase <input type="password" name="p" autocomplete="off"></label>
+      <button type="button" class="primary-btn" data-act="vault-map-import">${v.ownMap ? 'Replace map' : 'Import map'}</button>
+    </form>
   </section>
   <section class="card">
     <h2>Backup</h2>
