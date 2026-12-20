@@ -137,7 +137,7 @@ export function planHTML(inp: PlanInputs, prefs: ShootPrefs, report: ReportSumma
     return `<section class="hero" data-testid="plan-blocked">${LAND}<div class="body">
       <p class="kicker">${fmt(inp.date)}</p>
       <h2 class="answer">Not a shooting day</h2>
-      <p class="status">${day.reasons.map(escName).join('; ')}</p>
+      <p class="status" data-testid="blocked-reason"><span class="dot"></span><span>${day.reasons.map(escName).join('; ')}</span></p>
       ${next ? `<button type="button" class="primary-btn" data-set="date" data-val="${next}">Plan ${fmt(next)} instead</button>` : ''}
     </div></section>`;
   }

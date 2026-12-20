@@ -47,6 +47,9 @@ test('opens with a plan, controls re-plan, constraints shown on the drive list',
 test('a no-shoot day offers the next shooting day', async ({ page }) => {
   await page.goto('/?today=2027-01-10'); // Sunday, no-shoot by default
   await expect(page.getByTestId('plan-blocked')).toContainText('Not a shooting day');
+  // The reason must read as a sentence, not a one-word-per-line column.
+  const reason = (await page.getByTestId('blocked-reason').boundingBox())!;
+  expect(reason.height).toBeLessThan(120);
   await page.getByRole('button', { name: /Plan Mon 11 Jan 2027 instead/ }).click();
   await expect(page.getByTestId('bag-bar')).toBeVisible({ timeout: 30_000 });
 });
