@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 // Embedded like an artifact viewer. (Without allow-same-origin, module scripts need CORS from the host,
 // which a static preview server does not send; that case depends on the host.)

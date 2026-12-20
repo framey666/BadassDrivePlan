@@ -222,3 +222,32 @@ html { scroll-padding-bottom: calc(90px + env(safe-area-inset-bottom)); scroll-p
 .map .leaflet-tile { image-rendering: auto; }
 /* Hide hairline seams between tiles at fractional zoom (known Leaflet issue). */
 .map .leaflet-tile-container img.leaflet-tile { width: 257px !important; height: 257px !important; mix-blend-mode: normal; }
+
+/* Walkthrough, help and leads */
+.top-help { width: 44px; height: 44px; border-radius: 50%; border: 2px solid rgba(255,255,255,.5); background: none; color: #f4f2ea; font: 700 1.1rem var(--head); }
+.lead { color: var(--muted); font-size: .95rem; padding: 0 2px; }
+.steps { margin: 6px 0; padding-left: 20px; display: grid; gap: 4px; }
+.helprow { display: grid; gap: 4px; justify-items: start; }
+.helptext { background: color-mix(in srgb, var(--card) 90%, transparent); border-radius: 12px; padding: 10px 12px; font-size: .9rem; margin-top: 6px; }
+.helpicon { width: 44px; height: 44px; margin: -12px 0 -12px 4px; border: 0; background: none; color: var(--heather); font: 700 1rem var(--head); vertical-align: middle; }
+.helpicon::before { content: ''; position: absolute; }
+.holdlab { display: block; }
+.holdlab + .seg { margin-top: 4px; }
+.tour { position: fixed; z-index: 7; left: 8px; right: 8px; bottom: calc(70px + env(safe-area-inset-bottom)); max-width: 744px; margin: 0 auto; background: var(--card);
+  border: 2px solid var(--heather); border-radius: 18px; padding: 14px 16px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.35); display: grid; gap: 8px; }
+.tourtop { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.tour p { font-size: .98rem; }
+.tourbar { display: flex; align-items: center; gap: 8px; }
+.primary-btn.small { min-height: 48px; font-size: 1rem; padding: 0 20px; }
+.tourbar .ghost-btn { min-height: 48px; }
+.tour-hl { outline: 3px solid var(--heather); outline-offset: 3px; border-radius: 18px; }
+.tabs .tour-hl { border-radius: 12px; }
+body.tour-on { padding-bottom: 340px; }
+
+.tourbar .grow { flex: 1; }
+.tprog { width: 100%; height: 6px; appearance: none; -webkit-appearance: none; border: 0; border-radius: 3px; background: var(--line); overflow: hidden; }
+.tprog::-webkit-progress-bar { background: var(--line); }
+.tprog::-webkit-progress-value { background: var(--heather); border-radius: 3px; }
+.tprog::-moz-progress-bar { background: var(--heather); }
+/* Keep Leaflet's internal layers (z-index up to 1000) from drawing over the tab bar and tour sheet. */
+.mapslot { position: relative; z-index: 0; isolation: isolate; }

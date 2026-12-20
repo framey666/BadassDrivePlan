@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 test('synthetic banner always visible and data tables render', async ({ page }, info) => {
   await page.goto('/?today=2026-12-19');

@@ -12,7 +12,7 @@ import { loadPrefs, savePrefs } from './prefs';
 import { HAS_SYNTHETIC, ROWS, dataHTML } from './data';
 import { modelHTML } from './modelView';
 import type { ReportSummary } from './model/summary';
-import { inputsHTML, loadInputs, placeBars, planHTML, saveInputs, setChoice, setDrive, setNumber, type NumKey, type PlanInputs } from './planView';
+import { inputsHTML, loadInputs, nextShootingDay, placeBars, planHTML, saveInputs, setChoice, setDrive, setNumber, type NumKey, type PlanInputs } from './planView';
 import { fmt } from './calendar';
 import { checkDay } from './rules/rules';
 import type { Plan } from './plan/optimiser';
@@ -23,6 +23,7 @@ import { allSealed, deleteSealed, getMeta, openDb, putMeta, putSealed, replaceAl
 import { makeBackup, verifyBackup } from './crypto/backup';
 import { IdleLock } from './crypto/lock';
 import { MapHost, type Pin } from './maps/mapView';
+import { TOUR_KEY, TOUR_STEPS, clampStep, isLast, tourHTML } from './tour';
 import { loadDemoPack, openPackFile, packFromData, type MapPack, type PackData } from './maps/pack';
 import { formatGridRef } from './maps/gridref';
 const MAP_ID = '__map__';
@@ -44,6 +45,11 @@ let planInputs = loadInputs(ROWS, today);
 let planResult: Plan | null = null;
 let planPending = false;
 let planUpdating = false;
+// First-run walkthrough and tap-to-reveal explanations.
+let tourStep: number | null = null;
+let tourScroll = false;
+let tourFocus = false;
+const helpOpen = new Set<string>();
 let planTimer: ReturnType<typeof setTimeout> | null = null;
 // ?demo=ridge forces the failed ridge model, to show time-of-day ordering. Bannered, never default.
 const demoRidge = new URLSearchParams(location.search).get('demo') === 'ridge';
@@ -78,9 +84,10 @@ try {
 let reportRequested = false;
 worker.onmessage = (ev: MessageEvent) => {
   const m = ev.data as { type: string; report?: ReportSummary; plan?: Plan; id?: number; ms?: number; message?: string };
-  if (m.type === 'report') { report = m.report!; timings.report = m.ms; runPlanIfPending(); render(); }
+  if (m.type === 'report') { report = m.report!; timings.report = m.ms; runPlanIfPending(); render(); if (checkDay(planInputs.date, prefs).status !== 'open') maybeStartTour(); }
   else if (m.type === 'plan' && m.id === planId) {
     planResult = m.plan!; planUpdating = false; timings.plan = m.ms; render();
+    maybeStartTour(); // first run: begin once the numbers are on screen
   } else if (m.type === 'error') { workerError = m.message ?? 'Model error'; render(); }
 };
 let dataSeason = Math.max(...ROWS.map((r) => r.season));
@@ -255,7 +262,7 @@ function isStandalone(): boolean {
 function render(): void {
   const hint = embedded ? null : installHint(detectPlatform(navigator.userAgent, navigator.maxTouchPoints), isStandalone());
   app.innerHTML = `
-    <header class="top"><h1>Drive Planner</h1><span class="date">${fmt(today).slice(0, -5)}</span><span id="net" class="pill"></span></header>
+    <header class="top"><h1>Drive Planner</h1><span class="date">${fmt(today).slice(0, -5)}</span><span id="net" class="pill"></span><button type="button" class="top-help" data-act="tour-start" aria-label="Show me around" data-testid="tour-open">?</button></header>
     ${demoRidge ? '<p class="synth demo" data-testid="demo-banner">DEMO ONLY: forcing the ridge model, which failed its held-out test</p>' : ''}
     ${HAS_SYNTHETIC ? '<p class="synth" role="status" data-testid="synthetic-banner">SYNTHETIC DATA: generated for testing, not real shoot records</p>' : ''}
     <p class="notice" role="note">Not a safety tool. Planning aid only.</p>
@@ -265,23 +272,28 @@ function render(): void {
       ${TABS.map((t) => `<button data-tab="${t}" aria-current="${tab === t ? 'page' : 'false'}">${TAB_ICON[t]}<span>${TAB_LABEL[t]}</span></button>`).join('')}
     </nav>
     <main>
-      ${tab === 'today' ? planHTML(planInputs, prefs, report, planResult, demoRidge, names(), planUpdating) + inputsHTML(planInputs, ROWS, planResult, names()) : tab === 'drives' ? vaultHTML(vault, DRIVES) : tab === 'calendar' ? calendarHTML(cal, prefs, today) : tab === 'data' ? dataHTML(ROWS, dataSeason) : modelHTML(report)}
+      ${tab === 'today' ? planHTML(planInputs, prefs, report, planResult, demoRidge, names(), planUpdating, helpOpen) + inputsHTML(planInputs, ROWS, planResult, names(), helpOpen) : tab === 'drives' ? vaultHTML(vault, DRIVES) : tab === 'calendar' ? calendarHTML(cal, prefs, today) : tab === 'data' ? dataHTML(ROWS, dataSeason) : modelHTML(report)}
       ${workerError ? `<p class="fail" role="alert">${workerError}</p>` : ''}
       <section class="card device"><details><summary>About this device</summary><p class="small">Storage: <span data-testid="persist">${persistText}</span></p>
       ${timings.report !== undefined ? `<p class="muted small" data-testid="timings">Model fit ${(timings.report / 1000).toFixed(1)} s${timings.plan !== undefined ? `, last plan ${(timings.plan / 1000).toFixed(1)} s` : ''} (${inThread ? 'on this screen: background worker not allowed here' : 'background'}).</p>` : ''}</details></section>
-    </main>`;
+    </main>
+    ${tourStep !== null ? tourHTML(tourStep) : ''}`;
   placeBars(app);
   updateMap();
+  applyTour();
   updateNet();
 }
 
 app.addEventListener('click', (e) => {
-  const t = (e.target as HTMLElement).closest<HTMLElement>('[data-date],[data-act],[data-tab],[data-season],[data-set],[data-step],[data-rest]');
+  const t = (e.target as HTMLElement).closest<HTMLElement>('[data-date],[data-act],[data-tab],[data-season],[data-set],[data-step],[data-rest],[data-tour-act],[data-help]');
   if (!t) return;
+  if (t.dataset.tourAct) { tourAction(t.dataset.tourAct); return; }
+  if (t.dataset.help) { helpOpen.has(t.dataset.help) ? helpOpen.delete(t.dataset.help) : helpOpen.add(t.dataset.help); render(); return; }
+  if (t.dataset.act === 'tour-start') { startTour(); return; }
   if (t.dataset.set) { updateInputs(setChoice(planInputs, t.dataset.set as never, t.dataset.val ?? '')); return; }
   if (t.dataset.step) { const k = t.dataset.step as NumKey; updateInputs(setNumber(planInputs, k, planInputs[k] + Number(t.dataset.delta))); return; }
   if (t.dataset.rest) { updateInputs(setDrive(planInputs, t.dataset.rest, { restDelta: Number(t.dataset.delta) })); return; }
-  if (t.dataset.tab) { tab = t.dataset.tab as Tab; history.replaceState(null, '', tab === 'today' ? location.pathname + location.search : '#' + tab); window.scrollTo(0, 0); }
+  if (t.dataset.tab) { tourScroll = false; tab = t.dataset.tab as Tab; history.replaceState(null, '', tab === 'today' ? location.pathname + location.search : '#' + tab); window.scrollTo(0, 0); }
   if (t.dataset.season) dataSeason = Number(t.dataset.season);
   if (t.dataset.act?.startsWith('vault-')) { void vaultAction(t.dataset.act, t); return; }
   if (tab === 'model' || tab === 'today') ensureReport();
@@ -323,6 +335,53 @@ function ensureReport(): void {
   if (report) { runPlanIfPending(); return; }
   if (!reportRequested) { reportRequested = true; worker.postMessage({ type: 'report' }); }
 }
+
+/* ---- First-run walkthrough ---- */
+function startTour(): void {
+  tab = 'today';
+  history.replaceState(null, '', location.pathname + location.search);
+  // The practice day must be a shooting day, or there is nothing to show.
+  if (checkDay(planInputs.date, prefs).status !== 'open') {
+    const next = nextShootingDay(planInputs.date, prefs);
+    if (next) { planInputs = setChoice(planInputs, 'date', next); saveInputs(planInputs); requestPlan(); }
+  }
+  tourStep = 0; tourScroll = true; tourFocus = true;
+  ensureReport();
+  render();
+}
+
+function finishTour(): void {
+  tourStep = null;
+  safeStorage.setItem(TOUR_KEY, 'done');
+  render();
+}
+
+function tourAction(act: string): void {
+  if (tourStep === null) return;
+  if (act === 'skip') { finishTour(); return; }
+  if (act === 'next' && isLast(tourStep)) { finishTour(); return; }
+  tourStep = clampStep(tourStep + (act === 'next' ? 1 : -1));
+  tourScroll = true; tourFocus = true;
+  render();
+}
+
+function maybeStartTour(): void {
+  if (tourStep === null && tab === 'today' && !demoRidge && safeStorage.getItem(TOUR_KEY) !== 'done') startTour();
+}
+
+/** Highlights the current step's target; scrolls to it once per step. */
+function applyTour(): void {
+  document.body.classList.toggle('tour-on', tourStep !== null);
+  if (tourStep === null) return;
+  const step = TOUR_STEPS[tourStep]!;
+  const el = step.target ? app.querySelector<HTMLElement>(step.target) : null;
+  el?.classList.add('tour-hl');
+  // Keep the scroll pending until the target exists (the drives list appears only once the plan is ready).
+  if (tourScroll && (el || !step.target)) { tourScroll = false; el?.scrollIntoView({ block: 'start' }); }
+  if (tourFocus) { tourFocus = false; app.querySelector<HTMLElement>('[data-tour-act="next"]')?.focus({ preventScroll: true }); }
+}
+
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tourStep !== null) finishTour(); });
 
 /** Any change re-plans after a short pause, so taps feel immediate and plans stay current. */
 function updateInputs(next: PlanInputs): void {

@@ -6,6 +6,7 @@ import type { Model } from './model/types';
 import { fitShotRatio, plan, type Plan, type DriveInput } from './plan/optimiser';
 import { checkDay, seasonOf, type ShootPrefs } from './rules/rules';
 import type { Placement } from './plan/optimiser';
+import { helpHTML } from './help';
 import { fmt } from './calendar';
 
 export interface PlanInputs {
@@ -128,7 +129,7 @@ function bagBar(p: Plan, target: number): string {
   </div>`;
 }
 
-export function planHTML(inp: PlanInputs, prefs: ShootPrefs, report: ReportSummary | null, p: Plan | null, forced = false, names: Record<string, string> = {}, updating = false): string {
+export function planHTML(inp: PlanInputs, prefs: ShootPrefs, report: ReportSummary | null, p: Plan | null, forced = false, names: Record<string, string> = {}, updating = false, helpOpen: ReadonlySet<string> = new Set()): string {
   const nm = (id: string) => (names[id] ? ` ${escName(names[id]!)}` : '');
   const day = checkDay(inp.date, prefs);
   if (day.status !== 'open') {
@@ -149,6 +150,7 @@ export function planHTML(inp: PlanInputs, prefs: ShootPrefs, report: ReportSumma
     <p class="kicker">${fmt(inp.date)} · your day</p>
     <h2 class="answer" data-testid="plan-answer">${p ? `<b data-testid="p-target">${pctText(p.pTarget)}%</b> chance of ${inp.target} birds` : report ? 'Working out your day…' : 'Loading the forecast…'}</h2>
     ${p ? bagBar(p, inp.target) : ''}
+    ${p ? `<div class="helprow">${helpHTML('answer', helpOpen)}</div>` : ''}
     ${report || forced ? `<p class="status ${report?.verdict.pass || forced ? 'pass' : ''}" data-testid="plan-model">${status}</p>` : ''}
     ${p?.holdBack === 'applied' ? `<p class="status pass" data-testid="holdback-note"><span class="dot"></span><span>Saving your best drives: this is the lightest plan that still gives at least ${Math.round(inp.holdBack * 100)}%.</span></p>` : ''}
     ${p?.holdBack === 'not-possible' ? `<p class="status" data-testid="holdback-note"><span class="dot"></span><span>Can't save drives today: no plan reaches ${Math.round(inp.holdBack * 100)}%. Showing the best chance.</span></p>` : ''}
@@ -193,7 +195,7 @@ const stepper = (key: NumKey, v: number, label: string, step: number, unit = '')
     </div>${unit ? `<span class="sr" id="unit-${key}" hidden>${unit}</span>` : ''}
   </div>`;
 
-export function inputsHTML(inp: PlanInputs, rows: Row[], p: Plan | null = null, names: Record<string, string> = {}): string {
+export function inputsHTML(inp: PlanInputs, rows: Row[], p: Plan | null = null, names: Record<string, string> = {}, helpOpen: ReadonlySet<string> = new Set()): string {
   const cat = driveCatalogue(rows);
   const C = ['NW', 'N', 'NE', 'W', '', 'E', 'SW', 'S', 'SE'];
   const compass = `<div class="compass" role="group" aria-label="Wind from">${C.map((d) => d
@@ -226,12 +228,12 @@ export function inputsHTML(inp: PlanInputs, rows: Row[], p: Plan | null = null, 
       ${stepper('temp_c', inp.temp_c, 'Temperature', 1, '°C')}
       ${stepper('beaters', inp.beaters, 'Beaters', 1)}
     </div>
-    <div class="field gap"><span class="lab">Save best drives when at least this sure</span>
+    <div class="field gap"><span class="lab holdlab">Save best drives when at least this sure ${helpHTML('holdback', helpOpen, 'icon')}</span>
       ${seg('holdBack', String(inp.holdBack), [['0', 'Off'], ['0.7', '70%'], ['0.8', '80%'], ['0.9', '90%']], 'Hold back best drives')}</div>
   </section>
   <section class="card" data-testid="drives-today">
     <h2>Drives today</h2>
-    <p class="small muted">Switch off any drive you can't use. Rest is days since it was last shot (from 1 Sep release if not yet shot).</p>
+    <p class="small muted">Switch off any drive you can't use. Rest is days since it was last shot (from 1 Sep release if not yet shot). Drives rested under 7 days are left out: 7 is a default, not a rule.</p>
     <ul class="drives">${cat.map((d) => {
       const v = inp.drives[d.id] ?? { available: true, rest: 21 };
       return `<li>

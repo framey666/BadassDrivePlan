@@ -51,6 +51,7 @@ export function dataHTML(rows: Row[], season: number): string {
   const seasons = ss.map((s) => s.season);
   const latest = Math.max(...seasons);
   return `
+  <p class="lead">The records the app learns from: 3 seasons of sample shoot days, generated for testing. Real game books would replace these.</p>
   <section class="card">
     <h2>Seasons</h2>
     <div class="scroll"><table data-testid="season-table">

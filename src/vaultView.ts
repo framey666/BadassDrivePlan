@@ -30,7 +30,9 @@ export function vaultHTML(v: VaultState, drives: Array<{ id: string; cover: stri
   if (!v.meta) return `${msg(v)}
   <section class="card" data-testid="vault-setup">
     <h2>Protect drive locations</h2>
-    <p class="small">Names, grid references, pegs, pen sites and notes are encrypted on this phone with a passphrase. Counts and weather stay readable so planning works while locked.</p>
+    <p class="small">Optional: you can plan the day without this. Use it when you want to name your drives, place them on your own map and keep those details private on this phone.</p>
+    <ol class="steps small"><li>Choose a passphrase (12 characters or more; four unrelated words works well).</li><li>Load your own map: a file made on a computer, see the README.</li><li>Tap each drive on the map to place it.</li></ol>
+    <p class="small">Names, grid references, pegs, pen sites and notes are encrypted with the passphrase. Counts and weather stay readable so planning works while locked.</p>
     <p class="warn-text small"><strong>No recovery.</strong> If you forget the passphrase, the location details are lost. Export a backup after setting up.</p>
     <form id="vault-setup-form" class="form one">
       <label>Passphrase (at least ${MIN_PASSPHRASE} characters) <input type="password" name="p1" autocomplete="new-password" minlength="${MIN_PASSPHRASE}" required></label>

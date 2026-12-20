@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 test('Today shows the day on the sample map, numbered in shooting order', async ({ page }, info) => {
   await page.goto('/?today=2027-01-09');

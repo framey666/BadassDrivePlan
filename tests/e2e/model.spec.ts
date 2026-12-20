@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 test('model tab states the verdict and compares all three models', async ({ page }, info) => {
   await page.goto('/?today=2026-12-19');

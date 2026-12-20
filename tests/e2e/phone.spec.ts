@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 test('tap targets are at least 44 px tall on every tab', async ({ page }) => {
   await page.goto('/?today=2027-01-09');

@@ -12,6 +12,7 @@ export function modelHTML(r: ModelReport | null): string {
   const e = r.effects;
   const rows = [r.plain, r.rate, r.ridge];
   return `
+  <p class="lead">How far to trust the forecast. The app tests its weather model on a season it has not seen, and only uses it if it clearly does better than a simple average.</p>
   <section class="card ${r.verdict.pass ? '' : 'failcard'}" data-testid="model-status">
     <h2>${r.verdict.pass ? 'The weather model is in use' : 'The weather model isn\'t better yet, so forecasts use drive averages'}</h2>
     <p class="small">${r.verdict.pass ? 'It passed all three tests on the held-out season.' : 'Model does not beat the baseline on the held-out season. Using baseline: each drive\'s birds per bird released, times this season\'s releases. Weather and rest do not change forecasts until a model passes.'}</p>

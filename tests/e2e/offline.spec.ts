@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './base';
 
 test('loads offline after first visit', async ({ page, context }, info) => {
   await page.goto('/');
